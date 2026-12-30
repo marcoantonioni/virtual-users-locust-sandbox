@@ -13,11 +13,9 @@ THE SOFTWARE IS PROVIDED “AS IS”, WITHOUT WARRANTY OF ANY KIND, EXPRESS OR I
 
 # Entry point for BAW Virtual Users Tool
 
-from locust import FastHttpUser, task, between, tag, events
+from locust import FastHttpUser, between, events
 from locust.runners import MasterRunner
-from json import JSONDecodeError
-import logging, sys
-from datetime import datetime
+import logging
 import bawsys.bawTasks as bpmTask
 import bawsys.bawProcessInstanceManager as bpmPIM
 
@@ -25,15 +23,13 @@ import bawsys.bawEnvironment as bawEnv
 import bawsys.bawUserTaskSubjects as bpmUTS
 import bawsys.bawCredentialsManager as bpmCreds
 import bawsys.bawExposedProcessManager as bpmExpProcs
-import bawsys.bawProcessInstanceManager as bawPIM
 import bawsys.bawUtils as bawUtils
 from bawsys import bawSystem as bawSys
 from bawsys import bawUniTestScenarioManager as bawUnitTests 
 from bawsys import bawUniTestScenarioSqliteExport as sqliteExporter
 from bawsys import bawUniTestScenarioAssertManager as scenarioAsserts
 
-import gevent, signal, time
-from locust import events
+import gevent, time
 from locust.runners import STATE_STOPPING, STATE_STOPPED, STATE_CLEANUP, WorkerRunner
 
 bpmEnvironment : bawEnv.BpmEnvironment = bawEnv.BpmEnvironment()
@@ -41,6 +37,7 @@ bpmUserSubjects : bpmUTS.BpmUserSubjects =bpmUTS.BpmUserSubjects()
 bpmExposedProcessManager : bpmExpProcs.BpmExposedProcessManager = bpmExpProcs.BpmExposedProcessManager()
 bpmProcessInstanceManager : bpmPIM.BpmProcessInstanceManager = bpmPIM.BpmProcessInstanceManager()
 credsMgr : bpmCreds.CredentialsManager = bpmCreds.CredentialsManager()
+bpmDynamicModule = None
 
 class IBMBusinessAutomationWorkflowUser(FastHttpUser):
 
@@ -129,17 +126,11 @@ class IBMBusinessAutomationWorkflowUser(FastHttpUser):
         found = False
         userId = self.userCreds.getName()
         dictionary = bpmUserSubjects.getDictionary()
-        # print("======>> ", userId, dictionary)
-        if dictionary != None:
+        if dictionary is not None:
             try:
                 taskSubjects = dictionary[userId]
-                for t in taskSubjects:          
-                    # print("======>> ", userId, t)          
-                    if bpmDynamicModule.isMatchingTaskSubject(taskSubjectText, t) != -1:
-                        found = True
-                        # print("====>>> taskSubject: ", userId, t, taskSubjectText)
-                        break
-            except:
+                found = any(bpmDynamicModule.isMatchingTaskSubject(taskSubjectText, t) != -1 for t in taskSubjects)
+            except Exception:
                 # ignore, userId not in dictionary
                 pass
         return found
@@ -168,7 +159,10 @@ class IBMBusinessAutomationWorkflowUser(FastHttpUser):
                 actions = setOfActions.split(",")
                 for act in actions:
                     action = act.strip().upper()
-                    if (action == bawEnv.BpmEnvironment.keyBAW_ACTION_REFRESH_TASK_LIST or action == bawEnv.BpmEnvironment.keyBAW_ACTION_CLAIM) or action == bawEnv.BpmEnvironment.keyBAW_ACTION_COMPLETE or action == bawEnv.BpmEnvironment.keyBAW_ACTION_RELEASE or action == bawEnv.BpmEnvironment.keyBAW_ACTION_GETDATA or action == bawEnv.BpmEnvironment.keyBAW_ACTION_SETDATA or action == bawEnv.BpmEnvironment.keyBAW_ACTION_CREATEPROCESS:
+                    if action in (bawEnv.BpmEnvironment.keyBAW_ACTION_REFRESH_TASK_LIST, bawEnv.BpmEnvironment.keyBAW_ACTION_CLAIM,
+                                  bawEnv.BpmEnvironment.keyBAW_ACTION_COMPLETE, bawEnv.BpmEnvironment.keyBAW_ACTION_RELEASE,
+                                  bawEnv.BpmEnvironment.keyBAW_ACTION_GETDATA, bawEnv.BpmEnvironment.keyBAW_ACTION_SETDATA,
+                                  bawEnv.BpmEnvironment.keyBAW_ACTION_CREATEPROCESS):
                         self.selectedUserActions[action] = bawEnv.BpmEnvironment.keyBAW_ACTION_ACTIVATED
             else:
                 # abort run
@@ -193,7 +187,7 @@ class IBMBusinessAutomationWorkflowUser(FastHttpUser):
                 if strMaxInterctions != None:
                     try:
                         self.maxIdleLoops = int(strMaxInterctions)
-                    except:
+                    except ValueError:
                         # abort run
                         logging.error("Error in IDLE parameters !")
                         self.environment.runner.quit()
@@ -316,8 +310,8 @@ def on_locust_init(environment, **kwargs):
         _fullPathBawUsers = environment.parsed_options.BAW_USERS
         _fullPathBawTaskSubjects = environment.parsed_options.BAW_TASK_SUBJECTS
         _fullPathBawUserTaskSubjects = environment.parsed_options.BAW_USER_TASK_SUBJECTS
-        if _fullPathBawEnv == None or _fullPathBawUsers == None or _fullPathBawTaskSubjects == None or _fullPathBawUserTaskSubjects == None:
-            logging.error("ERROR missed one or both mandatory environment variables, BAW_ENV[%s] BAW_USERS[%s]", _fullPathBawEnv, _fullPathBawUsers)
+        if not (_fullPathBawEnv and _fullPathBawUsers and _fullPathBawTaskSubjects and _fullPathBawUserTaskSubjects):
+            logging.error("ERROR missed one or more mandatory parameters, BAW_ENV[%s] BAW_USERS[%s] BAW_TASK_SUBJECTS[%s] BAW_USER_TASK_SUBJECTS[%s]", _fullPathBawEnv, _fullPathBawUsers, _fullPathBawTaskSubjects, _fullPathBawUserTaskSubjects)
             environment.runner.quit()
         else:
             logging.debug("Setup BAW environment with BAW_ENV[%s] BAW_USERS[%s] BAW_TASK_SUBJECTS[%s] BAW_USER_TASK_SUBJECTS[%s]", _fullPathBawEnv, _fullPathBawUsers, _fullPathBawTaskSubjects, _fullPathBawUserTaskSubjects)
@@ -336,7 +330,7 @@ def on_locust_init(environment, **kwargs):
             bpmUserSubjects.setDictionary(userSubjectsDictionary)
             bpmExposedProcessManager.LoadProcessInstancesInfos(bpmEnvironment, environment)
 
-            logging.debug("User Subjects Dictionary ", userSubjectsDictionary)
+            logging.debug("User Subjects Dictionary %s", userSubjectsDictionary)
             logging.info("*** BAW EXPOSED PROCESSES in Application [%s] Acronym [%s] Snapshot [%s] Tip [%s]", bpmExposedProcessManager.getAppName(), bpmExposedProcessManager.getAppAcronym(), bpmExposedProcessManager.getSnapshotName(), bpmExposedProcessManager.isTip())
             
             for key in bpmExposedProcessManager.getKeys():
@@ -369,7 +363,7 @@ def on_locust_init(environment, **kwargs):
             if not isinstance(environment.runner, WorkerRunner):
                 gevent.spawn(unitTestInstancesExporter, environment)
 
-    except BaseException as exception:
+    except Exception as exception:
         logging.warning(f"Exception Name: {type(exception).__name__}")
         logging.warning(f"Exception Desc: {exception}")
         logging.error("Error in on_locust_init.")
@@ -418,7 +412,7 @@ def unitTestInstancesExporter(environment):
         scenarioMgr : bawUnitTests.TestScenarioManager = bawUnitTests.TestScenarioManager.getInstance()
         # if running unit test
         if scenarioMgr != None:
-            while not environment.runner.state in [STATE_STOPPING, STATE_STOPPED, STATE_CLEANUP]:
+            while environment.runner.state not in [STATE_STOPPING, STATE_STOPPED, STATE_CLEANUP]:
                 if bpmProcessInstanceManager != None:
                     # export & save instances
 
@@ -462,7 +456,7 @@ def unitTestInstancesExporter(environment):
                                     assertsMgr : scenarioAsserts.ScenarioAssertsManager = scenarioAsserts.ScenarioAssertsManager(bpmEnvironment, bpmDynamicModuleAsserts)
                                     assertsMgr.executeAsserts()
 
-                        except BaseException as exception:
+                        except Exception as exception:
                             logging.warning(f"Exception Name: {type(exception).__name__}")
                             logging.warning(f"Exception Desc: {exception}")
                             logging.error("Error writing unit test process instance data")
@@ -475,7 +469,7 @@ def unitTestInstancesExporter(environment):
                 time.sleep(5)
         else:
             logging.debug("Not unit testing")
-    except:
-        logging.error("Error running unitTestInstancesExporter")
+    except Exception as exception:
+        logging.error("Error running unitTestInstancesExporter [%s]", exception)
     return
 

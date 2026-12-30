@@ -11,7 +11,7 @@ The above copyright notice and this permission notice shall be included in all c
 THE SOFTWARE IS PROVIDED “AS IS”, WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 """
 
-import requests, random, logging, sys, re, base64, json
+import requests, random, logging, sys, re
 from json import JSONDecodeError
 import bawsys.bawEnvironment as bpmEnv
 import bawsys.bawUtils as bawUtils
@@ -264,10 +264,7 @@ class BpmTask:
         self.actions = actions
 
     def hasAction(self, action):
-        for act in self.actions:
-            if act == action:
-                return True
-        return False
+        return action in self.actions
     
     def setTaskData(self, data):
         self.data = data
@@ -285,19 +282,11 @@ class BpmTask:
         return self.federatedSystem != None
 
     def buildListOfVarNames(self):
-        paramVarNames = ""
-        allNames = self.getVariableNames()
-        totNames = len(allNames)
-        for pName in allNames:
-            paramVarNames = paramVarNames + pName
-            totNames = totNames - 1
-            if totNames > 0:
-                paramVarNames = paramVarNames + ","
-        return paramVarNames
+        return ",".join(self.getVariableNames())
 
 class BpmTaskList:
     count : int = 0
-    bpmTasks : BpmTask = None
+    bpmTasks : list = None
     bpmFederatedSystems = dict()
 
     def __init__(self, count, bpmTasks):
@@ -311,8 +300,8 @@ class BpmTaskList:
         return self.bpmTasks
     
     def getPreparedTask( self, idx ):
-        bpmTask : BpmTask = self.getTasks()[idx];
-        if bpmTask != None:
+        bpmTask : BpmTask = self.getTasks()[idx]
+        if bpmTask is not None:
             if bpmTask.getSystemID() != "":
                 bpmTask.setFederatedSystem(self.bpmFederatedSystems[bpmTask.getSystemID()])
         return bpmTask
@@ -389,11 +378,9 @@ def _csrfToken(bpmEnvironment : bpmEnv.BpmEnvironment, baseHost, userName, userP
         try:
             csrfToken = response.json()["csrf_token"]                
         except JSONDecodeError:
-            logging.error("_accessToken error, user %s, response could not be decoded as JSON", userName)
-            response.failure("Response could not be decoded as JSON")
+            logging.error("_csrfToken error, user %s, response could not be decoded as JSON", userName)
         except KeyError:
-            logging.error("_accessToken error, user %s, did not contain expected key 'access_token'", userName)
-            response.failure("Response did not contain expected key 'access_token'")
+            logging.error("_csrfToken error, user %s, did not contain expected key 'csrf_token'", userName)
     else:
         logging.error("_csrfToken error, status code: %d, messge: %s", response.status_code, response.text)
     return csrfToken
@@ -431,6 +418,9 @@ def usersRange( userId: str ):
             rangeOfUsers = { 'min': -1, 'max': -1}
             infoFrom = getUserNumber( uSegs[0] )
             infoTo = getUserNumber( uSegs[1] )
+            if infoFrom is None or infoTo is None:
+                logging.error("ERROR: wrong user names in range definition, error in %s", userId)
+                sys.exit()
             if infoFrom["name"] == infoTo["name"]:
                 if infoFrom["number"] <= infoTo["number"]:                
                     rangeOfUsers = {'infoFrom': infoFrom, 'infoTo': infoTo}
@@ -445,7 +435,19 @@ def usersRange( userId: str ):
             logging.error("ERROR: wrong user range definition, error in %s", userId)
             sys.exit()
         pass
-    return rangeOfUsers;
+    return rangeOfUsers
+
+def expandUsersRange( userId: str ):
+    """
+    Expands a user definition into the list of user names.
+    'user1..user3' -> ['user1', 'user2', 'user3'], a plain name -> [name]
+    """
+    rangeOfUsers = usersRange( userId )
+    if rangeOfUsers is None:
+        return [userId]
+    infoFrom = rangeOfUsers["infoFrom"]
+    infoTo = rangeOfUsers["infoTo"]
+    return [infoFrom["name"] + str(n) for n in range(infoFrom["number"], infoTo["number"] + 1)]
 
 def _isBawTraditional( bpmEnvironment : bpmEnv.BpmEnvironment ):
     runTraditional = False
@@ -471,7 +473,7 @@ def _loginZen(bpmEnvironment : bpmEnv.BpmEnvironment, userName = None, userPassw
         hostUrl = hostUrl[:-1]
     access_token : str = None
     token : str = None
-    params : str = "grant_type=password&scope=openid&username="+userName+"&password="+userPassword
+    params : dict = {"grant_type": "password", "scope": "openid", "username": userName, "password": userPassword}
     my_headers = {'Content-Type': 'application/x-www-form-urlencoded;charset=UTF-8'}
     urlIdTk=iamUrl+"/idprovider/v1/auth/identitytoken"
 
@@ -501,6 +503,6 @@ def _loginTraditional(bpmEnvironment : bpmEnv.BpmEnvironment, userName: str, use
     if response.status_code == 200:
         return response.cookies
     else:
-        logging.error("_loginTraditional", response.status_code, response.text)
+        logging.error("_loginTraditional error, status code: %d, message: %s", response.status_code, response.text)
         
     return None

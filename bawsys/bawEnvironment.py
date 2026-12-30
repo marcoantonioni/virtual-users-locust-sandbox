@@ -14,7 +14,6 @@ THE SOFTWARE IS PROVIDED “AS IS”, WITHOUT WARRANTY OF ANY KIND, EXPRESS OR I
 
 import logging
 from jproperties import Properties
-from bawsys import bawUtils as bawUtils 
 
 
 class BpmEnvironment:
@@ -104,20 +103,15 @@ class BpmEnvironment:
     def getValue(self, key):
         data : str = None
         cfgVal = self.configValues.get(key)
-        if cfgVal != None:
-            data = cfgVal.data
-            if data.find('"') != -1:
-                data = data.replace('"', '')
-            if data.find("'") != -1:
-                data = data.replace("'", '')
-                
+        if cfgVal is not None:
+            data = cfgVal.data.replace('"', '').replace("'", '')
         return data
 
     def dumpValues(self):
         logging.info("*** BAW ENVIRONMENT ***")
         for k in self.configValues.keys():
             cfgVal = self.configValues.get(k)
-            if cfgVal != None:
-                logging.info("%s=%s", k, cfgVal.data)
+            if cfgVal is not None:
+                logging.info("%s=%s", k, "********" if "PASSWORD" in k.upper() else cfgVal.data)
         logging.info("***********************")
 

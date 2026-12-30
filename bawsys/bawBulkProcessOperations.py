@@ -14,7 +14,6 @@ THE SOFTWARE IS PROVIDED “AS IS”, WITHOUT WARRANTY OF ANY KIND, EXPRESS OR I
 from bawsys import bawEnvironment as bpmEnv
 from bawsys import bawSystem as bawSys
 import requests
-from base64 import b64encode
 from bawsys import bawUtils as bawUtils 
 
 requests.packages.urllib3.disable_warnings() 
@@ -32,30 +31,30 @@ class BpmProcessBulkOpsManager:
         userName = bpmEnvironment.getValue(bpmEnv.BpmEnvironment.keyBAW_POWER_USER_NAME)
         userPassword = bpmEnvironment.getValue(bpmEnv.BpmEnvironment.keyBAW_POWER_USER_PASSWORD)
         runningTraditional = bawSys._isBawTraditional(bpmEnvironment)
-        if runningTraditional == True:
+        if runningTraditional:
             self.cookieTraditional = bawSys._loginTraditional(self.bpmEnvironment, userName, userPassword)
-            if self.cookieTraditional != None:
+            if self.cookieTraditional is not None:
                 self.loggedIn = True
         else:
             self.authorizationBearerToken = bawSys._loginZen(self.bpmEnvironment, userName, userPassword)
-            if self.authorizationBearerToken != None:
+            if self.authorizationBearerToken is not None:
                 self.loggedIn = True
 
-        if self.loggedIn == True:
-            if runningTraditional == False:
+        if self.loggedIn:
+            if not runningTraditional:
                 self._headers['Authorization'] = 'Bearer '+self.authorizationBearerToken
             else:
                 self._headers['Authorization'] = bawUtils._basicAuthHeader(userName, userPassword)
 
     def terminateInstances(self):
-        if self.loggedIn == True:
+        if self.loggedIn:
             print("Terminating instances...")
             return self._workOnInstances(self.bpmEnvironment, "terminate")
         return None
 
     def deleteInstances(self, terminate: bool):
-        if self.loggedIn == True:
-            if terminate == True:
+        if self.loggedIn:
+            if terminate:
                 print("Terminating instances...")
                 self._workOnInstances(self.bpmEnvironment, "terminate")
             print("Deleting instances...")
@@ -75,7 +74,7 @@ class BpmProcessBulkOpsManager:
             part2="&statusFilter=Completed%2CTerminated"
         queryParts = part1+part2
 
-        if baseUri == None:
+        if baseUri is None:
             baseUri = ""
         uriBaseRest = baseUri+"/rest/bpm/wle/v1"
 
@@ -86,7 +85,7 @@ class BpmProcessBulkOpsManager:
             jsObj = response.json()
             status = jsObj["status"]
             if status == "200":
-                data = response.json()["data"]
+                data = jsObj["data"]
                 print("Instances elaborated", data["succeeded"])
                 print("Instances failed", data["failed"])
                 print("")

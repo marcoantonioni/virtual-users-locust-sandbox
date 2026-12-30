@@ -11,34 +11,25 @@ The above copyright notice and this permission notice shall be included in all c
 THE SOFTWARE IS PROVIDED “AS IS”, WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 """
 
-import time, random, json, sys, importlib
+import time, random, json, sys, importlib, importlib.util
 from base64 import b64encode
-from contextlib import redirect_stdout
 from datetime import datetime
 
 def _getDateTimeISO8601(dateTime = None):
-    if dateTime == None:
+    if dateTime is None:
         dateTime = datetime.now()
     return dateTime.strftime("%Y-%m-%dT%H:%M:%SZ")
 
 def _getAttributeNamesFromDictionary(varDict):
-    listOfVarNames = []
-    varNames : dict = varDict.keys()
-    for attrName in varDict.keys():
-        listOfVarNames.append(attrName)
-    return listOfVarNames
+    return list(varDict)
 
 def _cleanVarData(varDict):
     listOfVarNames = _getAttributeNamesFromDictionary(varDict)
     for vn in listOfVarNames:
         vnObj = varDict[vn]
-        if vnObj != None:
-            if type(vnObj) == dict:
-                _cleanVarData(vnObj)
-                try:
-                    del vnObj["@metadata"]
-                except KeyError:
-                    pass
+        if type(vnObj) == dict:
+            _cleanVarData(vnObj)
+            vnObj.pop("@metadata", None)
     return varDict
 
 def _extractPayloadOptionalThinkTime(payloadInfos: dict, user, wait: bool):
@@ -59,32 +50,25 @@ def _basicAuthHeader(username, password):
 def _writeOutScenarioInstances(listOfInstances, _fullPathNameOutput, startedAtISO, endedAtISO, numOfInstances, timeExceeded, assertsMgrName):
 
     instances = []
-    if listOfInstances != None:
-        numProcesses = len(listOfInstances)
-        idx = 0
-        while idx < numProcesses:
-            instance = {}
-            instance["processName"] = listOfInstances[idx].bpdName
-            instance["processId"] = listOfInstances[idx].piid 
-            instance["state"] = listOfInstances[idx].executionState
-            instance["variables"] = listOfInstances[idx].variables
-            instances.append(instance)                    
-            idx += 1
+    if listOfInstances is not None:
+        for pi in listOfInstances:
+            instances.append({
+                "processName": pi.bpdName,
+                "processId": pi.piid,
+                "state": pi.executionState,
+                "variables": pi.variables
+            })
     infos = {}
     infos["startedAt"] = startedAtISO
     infos["endedAt"] = endedAtISO
     infos["numOfInstances"] = numOfInstances
-    infos["timeExceeded"] = False
-    if timeExceeded == 1:
-        infos["timeExceeded"] = True
+    infos["timeExceeded"] = (timeExceeded == 1)
     infos["assertsManager"] = assertsMgrName
     infos["instances"] = instances
 
-    if _fullPathNameOutput != None and _fullPathNameOutput != "":
+    if _fullPathNameOutput:
         with open(_fullPathNameOutput, 'w') as f:
-            with redirect_stdout(f):
-                print(json.dumps(infos, indent=2))
-            f.close()
+            print(json.dumps(infos, indent=2), file=f)
     else:
         print()
         print(json.dumps(infos, indent=2))
@@ -126,12 +110,8 @@ def import_module(name, package=None):
 """
 
 def isUnitTestRun(bpmEnvironment):
-    unitTest = False
     strRunAssertsMagr = bpmEnvironment.getValue(bpmEnvironment.keyBAW_UNIT_TEST_RUN_ASSERTS_MANAGER)
-    if strRunAssertsMagr != None:
-        if strRunAssertsMagr.lower() == "true":
-            unitTest = True
-    return unitTest
+    return strRunAssertsMagr is not None and strRunAssertsMagr.lower() == "true"
 
 def setupAssertsManagerModule(bpmEnvironment):
     bpmDynamicModuleAsserts = None
@@ -149,18 +129,11 @@ def setupAssertsManagerModule(bpmEnvironment):
     return bpmDynamicModuleAsserts
 
 def removeSlash(srcText, begin: bool):
-    outTxt = srcText
-    if len(srcText) > 0:
-        if begin == False:
-            if srcText[-1] == "/":
-                outTxt = srcText[:-1]
-            else:
-                if srcText[-1] == "\\":
-                    outTxt = srcText[:-1]
-        else:
-            if srcText[0] == "/":
-                outTxt = srcText[1:]
-            else:
-                if srcText[0] == "\\":
-                    outTxt = srcText[1:]
-    return outTxt
+    if not srcText:
+        return srcText
+    if begin:
+        if srcText[0] in "/\\":
+            return srcText[1:]
+    elif srcText[-1] in "/\\":
+        return srcText[:-1]
+    return srcText

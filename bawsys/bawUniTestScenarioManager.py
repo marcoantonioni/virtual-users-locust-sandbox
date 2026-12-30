@@ -12,7 +12,6 @@ THE SOFTWARE IS PROVIDED “AS IS”, WITHOUT WARRANTY OF ANY KIND, EXPRESS OR I
 """
 
 import bawsys.bawEnvironment as bawEnv
-import bawsys.bawSystem as bawSys
 import bawsys.bawUtils as bawUtils
 from bawsys.bawProcessInstanceManager import BpmProcessInstance
 from bawsys.bawProcessInstanceManager import BpmProcessInstanceManager
@@ -27,6 +26,8 @@ class TestScenarioManager:
         TestScenarioManager.tsMgr = self
         self.bpmEnvironment = bawEnv
         self.listOfPids = []
+        # pids of instances in a final state, no need to query them again
+        self.finishedPids = set()
         self.startedAt = datetime.now()
         self.endedAt = None
         self.startedAtISO = bawUtils._getDateTimeISO8601(self.startedAt)
@@ -44,7 +45,7 @@ class TestScenarioManager:
         terminateUnitTest = True
         strNumProcesses = self.bpmEnvironment.getValue(bawEnv.BpmEnvironment.keyBAW_PROCESS_INSTANCES_MAX)
         if strNumProcesses != None:      
-            strMaxDuration = self.bpmEnvironment.getValue(bawEnv.BpmEnvironment.keyBAW_UNIT_TEST_MAX_DURATION);
+            strMaxDuration = self.bpmEnvironment.getValue(bawEnv.BpmEnvironment.keyBAW_UNIT_TEST_MAX_DURATION)
             maxDuration = 5
             if strMaxDuration != None:
                 maxDuration = int(strMaxDuration)
@@ -62,18 +63,22 @@ class TestScenarioManager:
                     counter = 0
                     procInstance : BpmExecProcessInstance = None
                     for pid in self.listOfPids:
+                        if pid in self.finishedPids:
+                            counter += 1
+                            continue
                         procInstance = bpmProcessInstanceManager.getProcessInstanceByPid(self.bpmEnvironment, pid, variables=False)
                         if procInstance != None:
                             strState = procInstance.executionState
                             if strState in ["Completed","Terminated","Failed"]:
                                 counter += 1
+                                self.finishedPids.add(pid)
                         else:
                             logging.error("Error getting process status for pid [%s]", pid)
                     if counter >= numProcesses:
                         self.endedAt = datetime.now()
                         self.endedAtISO = bawUtils._getDateTimeISO8601(self.endedAt)
                         terminateUnitTest = True
-            except BaseException as exception:
+            except Exception as exception:
                 logging.warning(f"Exception Name: {type(exception).__name__}")
                 logging.warning(f"Exception Desc: {exception}")
                 logging.error("Error polling instances.")

@@ -16,7 +16,7 @@ from bawsys import bawUtils as bawUtils
 from bawsys import bawUniTestScenarioAsserter as scenAsserter
 from bawsys import bawUniTestScenarioSqliteExport as sqlite
 import json, logging, os
-from contextlib import redirect_stdout
+from contextlib import suppress
 
 class ScenarioAssertsManager:
 
@@ -40,32 +40,28 @@ class ScenarioAssertsManager:
             try:
                 self.dynamicAM.executeAsserts(asserter, listOfInstances)
                 if len(asserter.failures) == 0:
-                    try:
+                    with suppress(FileNotFoundError):
                         os.remove(failuresName)
-                    except:
-                        pass
                     logging.info("Unit tests completed successfully !")                    
                 else:
                     # predisporre out su file                    
                     with open(failuresName, 'w') as f:
-                        with redirect_stdout(f):
-                            print("\nUnit tests failed at "+bawUtils._getDateTimeISO8601()+" !!!\n\n",
-                                    "==============================\n",
-                                    "Process instances analyzed:", 
-                                    len(listOfInstances), "\n", 
-                                    "==============================\n",
-                                    json.dumps(listOfInstances, indent=2), 
-                                    "\n\n",
-                                    "==============================\n",
-                                    "Failed assertions:", 
-                                    len(asserter.failures), "\n", 
-                                    "==============================\n",
-                                    json.dumps(asserter.failures, indent=2),"\n\n")
-                        f.close()
+                        print("\nUnit tests failed at "+bawUtils._getDateTimeISO8601()+" !!!\n\n",
+                                "==============================\n",
+                                "Process instances analyzed:", 
+                                len(listOfInstances), "\n", 
+                                "==============================\n",
+                                json.dumps(listOfInstances, indent=2), 
+                                "\n\n",
+                                "==============================\n",
+                                "Failed assertions:", 
+                                len(asserter.failures), "\n", 
+                                "==============================\n",
+                                json.dumps(asserter.failures, indent=2),"\n\n", file=f)
 
                     logging.info("Unit tests failed ! For details see file %s", failuresName)
                     executed = True                
-            except BaseException as exception:
+            except Exception as exception:
                 logging.warning(f"Exception Name: {type(exception).__name__}")
                 logging.warning(f"Exception Desc: {exception}")
                 logging.error("ERROR, exception catched during assertions !!!")

@@ -35,28 +35,48 @@ class DataTypeTemplate:
         return pdtId+"/"+pdtSnapId
 
 
+    # JSON schema type for each BAW type class (default: object)
+    _SCHEMA_TYPES = {"String": "string", "Boolean": "boolean", "Integer": "integer",
+                     "Decimal": "number", "Date": "string", "Time": "string"}
+
+    # default value in the python template for each BAW type class (default: empty string)
+    _DEFAULT_VALUES = {"Boolean": "False", "Integer": "0", "Decimal": "0.0", "Date": "None", "Time": "None"}
+
+    def _buildAttributes(self, dataTypeTemplatesByClassRef: dict, buildAttribute):
+        """
+        Builds the attributes of the data type, returns the list of attributes
+        and the list of the descriptions of the referenced types.
+        """
+        referencedTypes = []
+        attribs = []
+        for prop in self.properties:
+            pName = prop["name"]
+            referencedType: DataTypeTemplate = None
+
+            try:
+                pClassRef = prop["typeClassRef"]
+                if pClassRef != None:
+                    pClasSnapId = prop["typeClassSnapshotId"]
+                    referencedType = dataTypeTemplatesByClassRef[self.buildClassRefKey(pClassRef, pClasSnapId)]
+            except KeyError:
+                pass
+
+            referencedTypeName = None
+            if referencedType != None:
+                referencedTypeName = referencedType.dtName
+                referencedTypes.append('\''+pName+'\' of type '+referencedTypeName)
+            attribs.append(buildAttribute(pName, prop["typeClass"], prop["isArray"], referencedTypeName))
+        return attribs, referencedTypes
+
+    @staticmethod
+    def _buildReferences(header: str, referencedTypes):
+        return header + "".join('# '+r+"\n" for r in referencedTypes)
+
     #================================
     # Schema
 
     def buildJsonArributeForSchema(self, pName: str, pClass: str, pIsArr: bool, referencedTypeName: str):
-        attrType = "object"
-        if pClass == "String":
-            attrType = "string"
-            
-        if pClass == "Boolean":
-            attrType = "boolean"
-            
-        if pClass == "Integer":
-            attrType = "integer"
-
-        if pClass == "Decimal":
-            attrType = "number"
-            
-        if pClass == "Date":
-            attrType = "string"
-
-        if pClass == "Time":
-            attrType = "string"
+        attrType = self._SCHEMA_TYPES.get(pClass, "object")
 
         if referencedTypeName != None:
             attrType = "object"
@@ -66,121 +86,28 @@ class DataTypeTemplate:
         return '"'+pName+'": {"type": "'+attrType+'"}'
 
     def builTemplateForSchema(self, dataTypeTemplatesByClassRef: dict):
-        #self.templateBuilt = True
-        referencedTypes = []
-        idxTemplate = 1
-        attribs = ""
-        tot = len(self.properties)
-        for prop in self.properties:
-            pName = prop["name"]
-            pClass = prop["typeClass"]
-            pIsArr = prop["isArray"]
-            isArr = "False"
-            if pIsArr == True:
-                isArr = "True"
-            pClassRef = None
-            pClasSnapId = None
-            referencedType: DataTypeTemplate = None
-
-            try:
-                pClassRef = prop["typeClassRef"]
-                if pClassRef != None:
-                    pClasSnapId = prop["typeClassSnapshotId"]
-                    referencedType = dataTypeTemplatesByClassRef[self.buildClassRefKey(pClassRef, pClasSnapId)]
-            except KeyError:
-                pass
-
-            referencedTypeName = None
-            if referencedType != None:
-                referencedTypeName = referencedType.dtName                       
-
-            if referencedTypeName != None:
-                referencedTypes.append('\''+pName+'\' of type '+referencedTypeName)
-            attrib = self.buildJsonArributeForSchema(pName, pClass, pIsArr, referencedTypeName)
-            attribs += attrib
-            if (tot > 1):
-                attribs += ", "
-            idxTemplate = idxTemplate + 1
-            tot = tot -1
-        refs = "#==========================\n# Create Json schema for "+self.dtName+" json type\n" 
-        for r in referencedTypes:
-            refs += '# '+r
-            refs += "\n"
+        attribList, referencedTypes = self._buildAttributes(dataTypeTemplatesByClassRef, self.buildJsonArributeForSchema)
+        attribs = ", ".join(attribList)
+        refs = self._buildReferences("#==========================\n# Create Json schema for "+self.dtName+" json type\n", referencedTypes)
         self.dtSchemaTypeTemplate = refs+'jschema_'+self.dtName+'= {\n    "name": "'+self.dtName+'",\n    "properties": {\n        '+attribs.replace("}, ","},\n        ")+'},\n    "additionalProperties": False\n}'
 
     #================================
 
-
-
     def buildJsonArribute(self, pName: str, pClass: str, pIsArr: bool, referencedTypeName: str):
-        templatePayload = ""
-
-        attrVal = '""'
-        if pClass == "Boolean":
-            attrVal = "False"
-            
-        if pClass == "Integer":
-            attrVal = "0"
-
-        if pClass == "Decimal":
-            attrVal = "0.0"
-            
-        if pClass == "Date":
-            attrVal = "None"
-
-        if pClass == "Time":
-            attrVal = "None"
+        attrVal = self._DEFAULT_VALUES.get(pClass, '""')
 
         if referencedTypeName != None:
             attrVal = '{}'
 
         if pIsArr == True:
-            templatePayload = '"'+pName+'": []'
-        else:
-            templatePayload = '"'+pName+'": '+attrVal
-        return templatePayload
+            return '"'+pName+'": []'
+        return '"'+pName+'": '+attrVal
 
     def builTemplate(self, dataTypeTemplatesByClassRef: dict):
         self.templateBuilt = True
-        referencedTypes = []
-        idxTemplate = 1
-        attribs = ""
-        tot = len(self.properties)
-        for prop in self.properties:
-            pName = prop["name"]
-            pClass = prop["typeClass"]
-            pIsArr = prop["isArray"]
-            isArr = "False"
-            if pIsArr == True:
-                isArr = "True"
-            pClassRef = None
-            pClasSnapId = None
-            referencedType: DataTypeTemplate = None
-
-            try:
-                pClassRef = prop["typeClassRef"]
-                if pClassRef != None:
-                    pClasSnapId = prop["typeClassSnapshotId"]
-                    referencedType = dataTypeTemplatesByClassRef[self.buildClassRefKey(pClassRef, pClasSnapId)]
-            except KeyError:
-                pass
-
-            referencedTypeName = None
-            if referencedType != None:
-                referencedTypeName = referencedType.dtName                       
-
-            if referencedTypeName != None:
-                referencedTypes.append('\''+pName+'\' of type '+referencedTypeName)
-            attrib = self.buildJsonArribute(pName, pClass, pIsArr, referencedTypeName)
-            attribs += attrib
-            if (tot > 1):
-                attribs += ", "
-            idxTemplate = idxTemplate + 1
-            tot = tot -1
-        refs = "#==========================\n# Create "+self.dtName+" json object\n" 
-        for r in referencedTypes:
-            refs += '# '+r
-            refs += "\n"
+        attribList, referencedTypes = self._buildAttributes(dataTypeTemplatesByClassRef, self.buildJsonArribute)
+        attribs = ", ".join(attribList)
+        refs = self._buildReferences("#==========================\n# Create "+self.dtName+" json object\n", referencedTypes)
         self.dtTypeTemplate = refs+'def new'+self.dtName+'():\n    return {'+attribs+'}'
 
 class PayloadTemplateManager:
@@ -247,7 +174,7 @@ class PayloadTemplateManager:
         self.appSnapName : str = bpmEnvironment.getValue(bpmEnv.BpmEnvironment.keyBAW_PROCESS_APPLICATION_SNAPSHOT_NAME)
         self.appSnapTip : str = bpmEnvironment.getValue(bpmEnv.BpmEnvironment.keyBAW_PROCESS_APPLICATION_SNAPSHOT_USE_TIP)
         self.useTip = False
-        if self.appSnapTip.lower() == "true":
+        if self.appSnapTip != None and self.appSnapTip.lower() == "true":
             self.useTip = True
         if self.appSnapName == None or self.appSnapName == "":
             self.useTip = True

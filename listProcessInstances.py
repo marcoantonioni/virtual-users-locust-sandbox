@@ -29,11 +29,10 @@ def listProcessInstances(argv):
     None
     """    
     ok = False
-    terminate = False
     if argv != None:
         bpmEnvironment : bawEnv.BpmEnvironment = bawEnv.BpmEnvironment()
         cmdLineMgr = clpm.CommandLineParamsManager()
-        cmdLineMgr.builDictionary(argv, "e:s:f:t:", ["environment=", "status=", "from", "to"])
+        cmdLineMgr.builDictionary(argv, "e:s:f:t:", ["environment=", "status=", "from=", "to="])
         if cmdLineMgr.isExit() == False:
             ok = True
             _fullPathBawEnv = cmdLineMgr.getParam("e", "environment")
@@ -53,11 +52,8 @@ def listProcessInstances(argv):
             listOfInstances = pim.searchProcessInstances(bpmEnvironment, None, _status, _dateFrom, _dateTo)
 
             if listOfInstances != None:
-                numProcesses = len(listOfInstances)
-                idx = 0
-                while idx < numProcesses:
-                    print("process ", listOfInstances[idx].piid, listOfInstances[idx].bpdName, listOfInstances[idx].executionState)
-                    idx += 1
+                for pi in listOfInstances:
+                    print("process ", pi.piid, pi.bpdName, pi.executionState)
 
     if ok == False:
         print("Wrong arguments, use -e 'filename' param to specify environment file, use -s for status Completed,Terminated,Failed, dateFrom and dateTo using format AAAA-MM-DDThh:mm:ssZ")

@@ -11,12 +11,11 @@ The above copyright notice and this permission notice shall be included in all c
 THE SOFTWARE IS PROVIDED “AS IS”, WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 """
 
-import requests, json, logging, random
+import requests, json, logging, random, time
 import bawsys.bawEnvironment as bpmEnv
 import bawsys.bawSystem as bawSys
 import bawsys.bawUtils as bawUtils
 import bawsys.bawExposedProcessManager as bpmExpProcs
-import urllib
 
 requests.packages.urllib3.disable_warnings() 
 
@@ -121,6 +120,25 @@ class BpmProcessInstanceManager:
           ok = True
         return ok
 
+    def _login(self, bpmEnvironment : bpmEnv.BpmEnvironment):
+        """
+        Logs in as BAW power user, sets self.loggedIn and the Authorization header.
+        Returns the power user name.
+        """
+        self.loggedIn = False
+        userName = bpmEnvironment.getValue(bpmEnv.BpmEnvironment.keyBAW_POWER_USER_NAME)
+        userPassword = bpmEnvironment.getValue(bpmEnv.BpmEnvironment.keyBAW_POWER_USER_PASSWORD)
+        if bawSys._isBawTraditional(bpmEnvironment):
+            if bawSys._loginTraditional(bpmEnvironment, userName, userPassword) is not None:
+                self.loggedIn = True
+                self._headers['Authorization'] = bawUtils._basicAuthHeader(userName, userPassword)
+        else:
+            authorizationBearerToken = bawSys._loginZen(bpmEnvironment, userName, userPassword)
+            if authorizationBearerToken is not None:
+                self.loggedIn = True
+                self._headers['Authorization'] = 'Bearer '+authorizationBearerToken
+        return userName
+
     def createInstance(self, bpmEnvironment : bpmEnv.BpmEnvironment, runningTraditional, userName, processInfo: bawSys.BpmExposedProcessInfo, payload : str, my_headers, my_cookies=None):                
         hostUrl : str = bawUtils.removeSlash(bpmEnvironment.getValue(bpmEnv.BpmEnvironment.keyBAW_BASE_HOST), False)
         urlStartInstance = hostUrl+processInfo.getStartUrl()+"&parts=header&params="+payload
@@ -145,27 +163,9 @@ class BpmProcessInstanceManager:
     def searchProcessInstances(self, bpmEnvironment : bpmEnv.BpmEnvironment, bpdName: str, status: str, dateFrom: str, dateTo: str):
         listOfInstances = None
 
-        self.loggedIn = False
-        authorizationBearerToken = None
-        userName = bpmEnvironment.getValue(bpmEnv.BpmEnvironment.keyBAW_POWER_USER_NAME)
-        userPassword = bpmEnvironment.getValue(bpmEnv.BpmEnvironment.keyBAW_POWER_USER_PASSWORD)
-        runningTraditional = bawSys._isBawTraditional(bpmEnvironment)
+        userName = self._login(bpmEnvironment)
 
-        if runningTraditional == True:
-            cookieTraditional = bawSys._loginTraditional(bpmEnvironment, userName, userPassword)
-            if cookieTraditional != None:
-                self.loggedIn = True
-        else:
-            authorizationBearerToken = bawSys._loginZen(bpmEnvironment, userName, userPassword)
-            if authorizationBearerToken != None:
-                self.loggedIn = True
-
-        if self.loggedIn == True:
-            if runningTraditional == False:
-                self._headers['Authorization'] = 'Bearer '+authorizationBearerToken
-            else:
-                self._headers['Authorization'] = bawUtils._basicAuthHeader(userName, userPassword)
-
+        if self.loggedIn:
             hostUrl : str = bawUtils.removeSlash(bpmEnvironment.getValue(bpmEnv.BpmEnvironment.keyBAW_BASE_HOST), False)
             baseUri : str = bawUtils.removeSlash(bpmEnvironment.getValue(bpmEnv.BpmEnvironment.keyBAW_BASE_URI_SERVER), False)
             appAcronym : str = bpmEnvironment.getValue(bpmEnv.BpmEnvironment.keyBAW_PROCESS_APPLICATION_ACRONYM)
@@ -188,22 +188,12 @@ class BpmProcessInstanceManager:
                 jsObj = response.json()
                 data = jsObj["data"]
                 processes = data["processes"]
-                numProcesses = len(processes)
-                idx = 0
                 listOfInstances = []
-                while idx < numProcesses:
-                    p = processes[idx]
-                    closedDate = ""
-                    try:
-                      closedDate = p["closedDate"]
-                    except KeyError:
-                      pass
-
-                    if bpdName == None or bpdName == p["bpdName"]:
-                      execProc = BpmExecProcessInstance(p["executionState"], p["piid"], p["name"], p["bpdName"], p["snapshotID"], 
-                                                        p["projectID"], p["dueDate"], p["creationDate"], p["lastModificationTime"], closedDate)
-                      listOfInstances.append(execProc)
-                    idx += 1
+                for p in processes:
+                    if bpdName is None or bpdName == p["bpdName"]:
+                        execProc = BpmExecProcessInstance(p["executionState"], p["piid"], p["name"], p["bpdName"], p["snapshotID"], 
+                                                          p["projectID"], p["dueDate"], p["creationDate"], p["lastModificationTime"], p.get("closedDate", ""))
+                        listOfInstances.append(execProc)
             else:
                 if response.status_code >= 300 and response.status_code != 401:
                     logging.error("searchProcessInstances error, user %s, status code [%d], message [%s]", userName, response.status_code, response.text)
@@ -227,36 +217,15 @@ class BpmProcessInstanceManager:
         if listOfInstances != None:
             hostUrl : str = bawUtils.removeSlash(bpmEnvironment.getValue(bpmEnv.BpmEnvironment.keyBAW_BASE_HOST), False)
             baseUri : str = bawUtils.removeSlash(bpmEnvironment.getValue(bpmEnv.BpmEnvironment.keyBAW_BASE_URI_SERVER), False)
-            numProcesses = len(listOfInstances)
-            idx = 0
-            while idx < numProcesses:
-                if bpdName == None or bpdName == listOfInstances[idx].bpdName:                     
-                    # print("export process ", listOfInstances[idx].piid, listOfInstances[idx].bpdName, listOfInstances[idx].executionState)
-                    listOfInstances[idx].variables = self._getProcessDetails(hostUrl, baseUri, listOfInstances[idx].piid)                      
-                idx += 1
+            for pi in listOfInstances:
+                if bpdName is None or bpdName == pi.bpdName:
+                    pi.variables = self._getProcessDetails(hostUrl, baseUri, pi.piid)
         return listOfInstances
 
     def getProcessInstanceByPid(self, bpmEnvironment, pid, variables=True):
-        self.loggedIn = False
-        authorizationBearerToken = None
-        userName = bpmEnvironment.getValue(bpmEnv.BpmEnvironment.keyBAW_POWER_USER_NAME)
-        userPassword = bpmEnvironment.getValue(bpmEnv.BpmEnvironment.keyBAW_POWER_USER_PASSWORD)
-        runningTraditional = bawSys._isBawTraditional(bpmEnvironment)
-        if runningTraditional == True:
-            cookieTraditional = bawSys._loginTraditional(bpmEnvironment, userName, userPassword)
-            if cookieTraditional != None:
-                self.loggedIn = True
-        else:
-            authorizationBearerToken = bawSys._loginZen(bpmEnvironment, userName, userPassword)
-            if authorizationBearerToken != None:
-                self.loggedIn = True
+        userName = self._login(bpmEnvironment)
 
-        if self.loggedIn == True:
-            if runningTraditional == False:
-                self._headers['Authorization'] = 'Bearer '+authorizationBearerToken
-            else:
-                self._headers['Authorization'] = bawUtils._basicAuthHeader(userName, userPassword)
-
+        if self.loggedIn:
             hostUrl : str = bawUtils.removeSlash(bpmEnvironment.getValue(bpmEnv.BpmEnvironment.keyBAW_BASE_HOST), False)
             baseUri : str = bawUtils.removeSlash(bpmEnvironment.getValue(bpmEnv.BpmEnvironment.keyBAW_BASE_URI_SERVER), False)
 
@@ -265,11 +234,7 @@ class BpmProcessInstanceManager:
             if response.status_code == 200:
                 jsObj = response.json()
                 p = jsObj["data"]
-                closedDate = ""
-                try:
-                  closedDate = p["closedDate"]
-                except KeyError:
-                  pass
+                closedDate = p.get("closedDate", "")
                 name = p["name"]
                 bpdName = name.split(":")[0]
 
@@ -284,10 +249,7 @@ class BpmProcessInstanceManager:
         return None
 
     def exportProcessInstancesDataByPid(self, bpmEnvironment : bpmEnv.BpmEnvironment, listOfPids):
-        hostUrl : str = bawUtils.removeSlash(bpmEnvironment.getValue(bpmEnv.BpmEnvironment.keyBAW_BASE_HOST), False)
-        baseUri : str = bawUtils.removeSlash(bpmEnvironment.getValue(bpmEnv.BpmEnvironment.keyBAW_BASE_URI_SERVER), False)
         listOfInstances = []
-        idx = 0
         for pid in listOfPids:      
             procId = self.getProcessInstanceByPid(bpmEnvironment, pid)
             if procId != None:      
@@ -316,12 +278,10 @@ class BpmProcessInstanceManager:
           _headers['Authorization'] = bawUtils._basicAuthHeader(userName, userPassword)
 
       processInfoKeys = bpmExposedProcessManager.getKeys()
-      totalKeys = len(processInfoKeys)
 
       count = 0
       while count < maxInstances:
-          rndIdx : int = random.randint(0, (totalKeys-1))
-          key = processInfoKeys[rndIdx]
+          key = random.choice(processInfoKeys)
           processName = key.split("/")[0]
           processInfo = bpmExposedProcessManager.getProcessInfos(key)  
           jsonPayloadInfos = bpmDynamicModule.buildPayloadForSubject("Start-"+processName, None, count)
@@ -336,8 +296,9 @@ class BpmProcessInstanceManager:
                 #if isLog:
                 #  print("Created process "+processName+" instance id["+processInstanceInfo.getPiid()+"], state["+processInstanceInfo.getState()+"]")
             count += 1
-          except :
-            print("Error creating new process instance, retry...")
+          except Exception as ex:
+            logging.error("Error creating new process instance, retry... [%s]", ex)
+            time.sleep(1)
 
 
       return listOfInstances

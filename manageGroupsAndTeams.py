@@ -12,13 +12,11 @@ THE SOFTWARE IS PROVIDED “AS IS”, WITHOUT WARRANTY OF ANY KIND, EXPRESS OR I
 """
 
 import bawsys.bawCommandLineManager as clpm
-import bawsys.bawExposedProcessManager as bpmExpProcs
 from bawsys import bawEnvironment as bpmEnv
 from bawsys import bawSystem as bawSys
-import requests, json, sys, logging, csv
+import requests, sys, logging, csv
 from json import JSONDecodeError
-from base64 import b64encode
-from bawsys import bawUtils as bawUtils 
+from bawsys import bawUtils as bawUtils
 
 class GroupsTeamsManager:
 
@@ -109,30 +107,17 @@ class GroupsTeamsManager:
                 groupName = bawSys.preparePropertyItem(item, 'GROUP')
                 userName = bawSys.preparePropertyItem(item, 'USER')
 
-                # trim, if teamName empty or start with # then skip line
-                if groupName != "":
-                    groupName = groupName.strip()
+                # trim, if groupName empty or start with # then skip line
+                groupName = (groupName or "").strip()
                 if groupName.startswith("#") == False:
 
-                    usersList = []
-                    rangeOfUsers = bawSys.usersRange( userName )
-                    if rangeOfUsers != None:
-                        userFrom = rangeOfUsers["infoFrom"]
-                        userTo = rangeOfUsers["infoTo"]
-                        idxFrom = userFrom["number"]
-                        idxTo = userTo["number"]
-                        namePrefix = userFrom["name"]
-                        totUsers = (idxTo - idxFrom) + 1
-                        i = 0
-                        while idxFrom <= idxTo:
-                            usersList.append(namePrefix+str(idxFrom))
-                            idxFrom += 1                    
-                    else:
-                        usersList.append(userName)
+                    usersList = bawSys.expandUsersRange( userName )
 
                     # crea oggetto Gruppo e associa utenze
-                    try:
-                        bpmGrpInfo : bawSys.BpmGroupInfo = self.dictOfGroups[groupName]
+                    bpmGrpInfo : bawSys.BpmGroupInfo = self.dictOfGroups.get(groupName)
+                    if bpmGrpInfo is None:
+                        logging.warning("_readGroupsArchive error, group '%s' not present on server, skipped", groupName)
+                    else:
                         group = bawSys.BpmGroupOperate(groupName, usersList)
                         self.listOfGroups.append(group)
                         if bpmGrpInfo.operateGroup == None:
@@ -142,10 +127,8 @@ class GroupsTeamsManager:
                                 bpmGrpInfo.operateGroup.members = bpmGrpInfo.operateGroup.members + group.members
                             else:
                                 bpmGrpInfo.operateGroup.members = [] + group.members
-                                
+
                         self.filteredListOfGroupsInfo.append(bpmGrpInfo)
-                    except:
-                        logging.warning("_readGroupsArchive error, group '%s' not present on server, skipped", groupName)
 
         return True
     
@@ -169,7 +152,7 @@ class GroupsTeamsManager:
         self.appSnapName : str = self.bpmEnvironment.getValue(bpmEnv.BpmEnvironment.keyBAW_PROCESS_APPLICATION_SNAPSHOT_NAME)
         self.appSnapTip : str = self.bpmEnvironment.getValue(bpmEnv.BpmEnvironment.keyBAW_PROCESS_APPLICATION_SNAPSHOT_USE_TIP)
         self.useTip = False
-        if self.appSnapTip.lower() == "true":
+        if (self.appSnapTip or "").lower() == "true":
             self.useTip = True
         if self.appSnapName == None or self.appSnapName == "":
             self.useTip = True
@@ -270,28 +253,15 @@ class GroupsTeamsManager:
                 managerGroup = bawSys.preparePropertyItem(item, 'MANAGER')
 
                 # trim, if teamName empty or start with # then skip line
-                if teamName != "":
-                    teamName = teamName.strip()
+                teamName = (teamName or "").strip()
                 if teamName.startswith("#") == False:
-                    usersList = []
-                    rangeOfUsers = bawSys.usersRange( userName )
-                    if rangeOfUsers != None:
-                        userFrom = rangeOfUsers["infoFrom"]
-                        userTo = rangeOfUsers["infoTo"]
-                        idxFrom = userFrom["number"]
-                        idxTo = userTo["number"]
-                        namePrefix = userFrom["name"]
-                        totUsers = (idxTo - idxFrom) + 1
-                        i = 0
-                        while idxFrom <= idxTo:
-                            usersList.append(namePrefix+str(idxFrom))
-                            idxFrom += 1                    
-                    else:
-                        usersList.append(userName)
+                    usersList = bawSys.expandUsersRange( userName )
 
                     # crea oggetto Team e associa utenze
-                    try:
-                        bpmTeamInfo : bawSys.TeamBindingInfo = self.dictOfTeams[teamName]
+                    bpmTeamInfo : bawSys.TeamBindingInfo = self.dictOfTeams.get(teamName)
+                    if bpmTeamInfo is None:
+                        logging.warning("_readTeamsArchive error, Team '%s' not present on server, skipped", teamName)
+                    else:
                         team = bawSys.TeamBindingOperate(teamName, groupName, usersList, managerGroup)
                         self.listOfTeams.append(team)
                         if bpmTeamInfo.operateTeam == None:
@@ -311,10 +281,8 @@ class GroupsTeamsManager:
                             if bpmTeamInfo.operateTeam.members != None:
                                 bpmTeamInfo.operateTeam.members = bpmTeamInfo.operateTeam.members + usersList
                             else:
-                                bpmTeamInfo.operateTeam.members = [] + usersList                
+                                bpmTeamInfo.operateTeam.members = [] + usersList
                         self.filteredListOfTeamInfo.append(bpmTeamInfo)
-                    except:
-                        logging.warning("_readTeamsArchive error, Team '%s' not present on server, skipped", teamName)
 
         return True
     
@@ -337,7 +305,7 @@ class GroupsTeamsManager:
         self.appSnapName : str = self.bpmEnvironment.getValue(bpmEnv.BpmEnvironment.keyBAW_PROCESS_APPLICATION_SNAPSHOT_NAME)
         self.appSnapTip : str = self.bpmEnvironment.getValue(bpmEnv.BpmEnvironment.keyBAW_PROCESS_APPLICATION_SNAPSHOT_USE_TIP)
         self.useTip = False
-        if self.appSnapTip.lower() == "true":
+        if (self.appSnapTip or "").lower() == "true":
             self.useTip = True
         if self.appSnapName == None or self.appSnapName == "":
             self.useTip = True
@@ -375,7 +343,7 @@ class GroupsTeamsManager:
         Returns:
             bool: True if operation was successful, False otherwise.
         """        
-        ok = False
+        ok = True
         # legge lista gruppi da server
         hostUrl : str = bawUtils.removeSlash(self.bpmEnvironment.getValue(bpmEnv.BpmEnvironment.keyBAW_BASE_HOST), False)
         baseUri : str = bawUtils.removeSlash(self.bpmEnvironment.getValue(bpmEnv.BpmEnvironment.keyBAW_BASE_URI_SERVER), False)

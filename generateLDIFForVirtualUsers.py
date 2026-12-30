@@ -157,17 +157,8 @@ class LdifGenerator:
             userIdx += 1
 
     def rangeOfUsers(self, offset: int, totUsers: int):
-        users: LdifUser = []
-        maxLen = len(self.allUsers)
-        if offset < 0:
-            offset = 0
-        if (offset+totUsers) > maxLen:
-            totUsers = maxLen - offset
-        maxIdx = offset + totUsers
-        while offset < maxIdx:
-            users.append(self.allUsers[offset])
-            offset += 1
-        return users
+        offset = max(offset, 0)
+        return self.allUsers[offset:offset+max(totUsers, 0)]
 
     def createGroup(self, groupName: str, offset: int, totUsers: int):
         users = self.rangeOfUsers(offset, totUsers)
@@ -189,39 +180,34 @@ class LdifGenerator:
             segment = segment.removesuffix("]")
             groupData = segment.split(":")
             groupName = groupData[0]
-            try:
-                self.allGroupsByName[groupName]
+            if groupName in self.allGroupsByName:
                 print("ERROR: duplicate group name: "+groupName)
                 sys.exit()
-            except KeyError:
-                groupUserOffset = 0
-                groupUserTot = 0
-                items = len(groupData)
-                if (items > 1):
-                    try:
-                        groupUserOffset = int(groupData[1])
-                        if (items > 2):
-                            groupUserTot = int(groupData[2])
-                    except ValueError:
-                        groupUserOffset = 0
-                        groupUserTot = 0
-                    
-                self.createGroup(groupName, groupUserOffset, groupUserTot)
+            groupUserOffset = 0
+            groupUserTot = 0
+            items = len(groupData)
+            if (items > 1):
+                try:
+                    groupUserOffset = int(groupData[1])
+                    if (items > 2):
+                        groupUserTot = int(groupData[2])
+                except ValueError:
+                    groupUserOffset = 0
+                    groupUserTot = 0
+
+            self.createGroup(groupName, groupUserOffset, groupUserTot)
 
     def generateLdif(self, _fullOutputPath):
         if _fullOutputPath != None:
-            f = open(_fullOutputPath, "a")
-            f.truncate(0)
-
-            f.writelines("version: 1")
-            f.writelines("\r\n\r\n")
-            for user in self.allUsers:            
-                f.writelines(user.formatLdifRecord())
-                f.writelines("\r\n")
-            for group in self.allGroups:            
-                f.writelines(group.formatLdifRecord())
-                f.writelines("\r\n")
-            f.close()
+            with open(_fullOutputPath, "w") as f:
+                f.write("version: 1")
+                f.write("\r\n\r\n")
+                for user in self.allUsers:
+                    f.write(user.formatLdifRecord())
+                    f.write("\r\n")
+                for group in self.allGroups:
+                    f.write(group.formatLdifRecord())
+                    f.write("\r\n")
         else:
             print("\n\n===== LDIF RECORDS =====\n\n")
             for user in self.allUsers:            
@@ -232,14 +218,12 @@ class LdifGenerator:
 
     def generateUserCredentials(self, _fullOutputPath):
         if _fullOutputPath != None:
-            f = open(_fullOutputPath, "a")
-            f.truncate(0)
-            f.writelines("NAME,PASSWORD,EMAIL")
-            f.writelines("\r\n")
-            for user in self.allUsers:            
-                f.writelines(user.userName+","+user.password+",none@nowhere.net")
-                f.writelines("\r\n")
-            f.close()
+            with open(_fullOutputPath, "w") as f:
+                f.write("NAME,PASSWORD,EMAIL")
+                f.write("\r\n")
+                for user in self.allUsers:
+                    f.write(user.userName+","+user.password+",none@nowhere.net")
+                    f.write("\r\n")
         else:
             print("\n\n===== USER CREDENTIALS =====\n\n")
             print("NAME,PASSWORD,EMAIL")
@@ -257,8 +241,8 @@ def createLdif(argv):
     Returns:
     None
     """    
+    ok = False
     if argv != None:
-        ok = False
         ldifCfg : bawLdif.LdifConfiguration = bawLdif.LdifConfiguration()
         cmdLineMgr = clpm.CommandLineParamsManager()
         cmdLineMgr.builDictionary(argv, "c:l:u:", ["config=", "ldif=", "users="])

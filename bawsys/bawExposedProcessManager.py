@@ -11,16 +11,14 @@ The above copyright notice and this permission notice shall be included in all c
 THE SOFTWARE IS PROVIDED “AS IS”, WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 """
 
-import requests, json, logging, random, sys
+import requests, logging, random
 import bawsys.bawEnvironment as bpmEnv
 import bawsys.bawSystem as bpmSys
 import bawsys.bawUtils as bawUtils
-from json import JSONDecodeError
 
 requests.packages.urllib3.disable_warnings() 
 
 class BpmExposedProcessManager:
-    exposedProcesses = dict()
 
     def __init__(self):
         self.exposedProcesses = dict()
@@ -42,18 +40,10 @@ class BpmExposedProcessManager:
         self.exposedProcesses.pop(key)
 
     def getProcessInfos(self, key: str):
-        processInfo = None
-        try:
-          processInfo = self.exposedProcesses[key]
-        except:
-          pass
-        return processInfo
+        return self.exposedProcesses.get(key)
 
     def getKeys(self):
-        keysList = []
-        for key in self.exposedProcesses:
-            keysList.append(key)
-        return keysList
+        return list(self.exposedProcesses)
     
     def getAppName(self):
         return self.appName
@@ -77,14 +67,10 @@ class BpmExposedProcessManager:
         return self.appProcessNames
     
     def nextRandomProcessInfos(self):
-        processInfo = None
         processInfoKeys = self.getKeys()
-        totalKeys = len(processInfoKeys)
-        if totalKeys >= 1:
-            rndIdx : int = random.randint(0, (totalKeys-1))
-            key = processInfoKeys[rndIdx]
-            processInfo = self.getProcessInfos(key)  
-        return processInfo 
+        if len(processInfoKeys) >= 1:
+            return self.getProcessInfos(random.choice(processInfoKeys))
+        return None
 
     def LoadProcessInstancesInfos(self, bpmEnvironment : bpmEnv.BpmEnvironment, environment):
         hostUrl = bawUtils.removeSlash(bpmEnvironment.getValue(bpmEnv.BpmEnvironment.keyBAW_BASE_HOST), False)
@@ -136,14 +122,14 @@ class BpmExposedProcessManager:
                 appSnapshotName = bpmEnvironment.getValue(bpmEnv.BpmEnvironment.keyBAW_PROCESS_APPLICATION_SNAPSHOT_NAME)
                 strUseTip = bpmEnvironment.getValue(bpmEnv.BpmEnvironment.keyBAW_PROCESS_APPLICATION_SNAPSHOT_USE_TIP)
                 processNames = bpmEnvironment.getValue(bpmEnv.BpmEnvironment.keyBAW_PROCESS_NAMES)
-                self.appProcessNames = processNames.split(",")
+                self.appProcessNames = [pn.strip() for pn in processNames.split(",")] if processNames else []
                 useTip = False
                 if strUseTip != None:
                     if strUseTip.lower() == "true":
                         useTip = True
                 else:
                     logging.error("Error, invalid 'tip' value, BAW_PROCESS_APPLICATION_SNAPSHOT_USE_TIP must be one of 'true' or 'false'. Quitting now")
-                    if environment != None:
+                    if environment is not None:
                         environment.runner.quit()
 
                 if appSnapshotName == None or appSnapshotName == "":
@@ -186,7 +172,7 @@ class BpmExposedProcessManager:
 
                 if len(listOfProcessInfos) == 0:
                     logging.error("Error looking for application [%s] [%s], configured snapshot '%s' not present or not activated or not available as tip. Use empty value in BAW_PROCESS_APPLICATION_SNAPSHOT_NAME to run against the Tip. Or BAW_POWER_USER_NAME has not sufficient grants to eccess exposed processes, quitting now.", self.appName, self.appAcronym, appSnapshotName)
-                    if environment != None:
+                    if environment is not None:
                         environment.runner.quit()
 
                 for appProcInfo in listOfProcessInfos:
@@ -196,7 +182,7 @@ class BpmExposedProcessManager:
                 js = {}
                 try:
                     js = response.json()
-                except:
+                except Exception:
                     logging.error("%s status code: %s, empty/not-valid json content", contextName, response.status_code)
                 if logging.getLogger().isEnabledFor(logging.DEBUG):
                     logging.debug("%s status code: %s", contextName, response.status_code)
@@ -205,15 +191,12 @@ class BpmExposedProcessManager:
                         data = js["Data"]
                         bpmErrorMessage = data["errorMessage"]
                         logging.error("%s error, message [%s]", contextName, bpmErrorMessage)
-                    except JSONDecodeError:
-                        logging.error("%s error, response could not be decoded as JSON", contextName)
-                        self.response.failure("Response could not be decoded as JSON")
                     except KeyError:
                         logging.error("%s error, response did not contain expected key 'Data', 'errorMessage'", contextName)
-                        self.response.failure("Response did not contain expected key 'Data', 'errorMessage'")
         else:
             logging.error("Login failed for user [%s], terminating...", userName)
-            environment.runner.quit()
+            if environment is not None:
+                environment.runner.quit()
             
         return token
     
@@ -246,28 +229,9 @@ class BpmExposedProcessManager:
 
                     # print("expItem", json.dumps(expItem,indent=2))
 
-                    snapName = ""
-                    appName = ""
-                    snapName = ""
-                    acrName = ""
-                    try:
-                        acrName = expItem["processAppAcronym"]
-                        if acrName == None:
-                            acrName = ""
-                    except:
-                        pass
-                    try:
-                        appName = expItem["processAppName"]
-                        if appName == None:
-                            appName = ""
-                    except:
-                        pass
-                    try:
-                        snapName = expItem["snapshotName"]
-                        if snapName == None:
-                            snapName = ""
-                    except:
-                        pass
+                    acrName = expItem.get("processAppAcronym") or ""
+                    appName = expItem.get("processAppName") or ""
+                    snapName = expItem.get("snapshotName") or ""
                     procName = expItem["display"]
                     tipItem = expItem["tip"]
 

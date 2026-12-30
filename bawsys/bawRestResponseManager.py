@@ -12,7 +12,6 @@ THE SOFTWARE IS PROVIDED “AS IS”, WITHOUT WARRANTY OF ANY KIND, EXPRESS OR I
 """
 
 import logging, json
-from json import JSONDecodeError
 
 class RestResponseManager:
     contextName = None
@@ -37,18 +36,16 @@ class RestResponseManager:
             # print(json.dumps(self.js, indent=2))
             
             self.isJsObj = True
-        except:
+        except Exception:
             logging.error("%s, user %s, status code [%s], error text [%s], empty/not-valid json content", contextName, userName, response.status_code, response.text)
 
         if logging.getLogger().isEnabledFor(logging.DEBUG):
             logging.debug("%s status code: %s", contextName, response.status_code)
         if response.status_code >= 300:
-            ignoreCode = False
             # ignore codes in list
-            for rc in ignoreCodes:
-                if response.status_code == rc:
-                    ignoreCode = True
-                    response.success()
+            ignoreCode = response.status_code in ignoreCodes
+            if ignoreCode:
+                response.success()
             taskId = ""
             taskSubject = ""
             taskData = None
@@ -71,9 +68,6 @@ class RestResponseManager:
                         if taskData != None:
                             logging.error("%s error, user %s, task %s, payload %s", self.contextName, self.userName, taskId, json.dumps(taskData))
 
-                except JSONDecodeError:
-                    logging.error("%s error, user %s, task %s, subject '%s', response could not be decoded as JSON", self.contextName, self.userName, taskId, taskSubject)
-                    self.response.failure("Response could not be decoded as JSON")
                 except KeyError:
                     logging.error("%s error, user %s, task %s, subject '%s', response did not contain expected key 'Data', 'errorMessage'", self.contextName, self.userName, taskId, taskSubject)
                     self.response.failure("Response did not contain expected key 'Data', 'errorMessage'")
@@ -90,9 +84,6 @@ class RestResponseManager:
                 return self.js[key]
             else:
                 return None
-        except JSONDecodeError:
-            logging.error("%s error, user %s, response could not be decoded as JSON", self.contextName, self.userName)
-            self.response.failure("Response could not be decoded as JSON")
         except KeyError:
             logging.error("%s error, user %s, response did not contain expected key '%s'", self.contextName, self.userName, key)
             self.response.failure("Response did not contain expected key '"+key+"'")

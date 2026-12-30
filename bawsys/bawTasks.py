@@ -11,10 +11,8 @@ The above copyright notice and this permission notice shall be included in all c
 THE SOFTWARE IS PROVIDED “AS IS”, WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 """
 
-import logging, json, sys, random, time
-from datetime import datetime
-from locust import task, tag, SequentialTaskSet
-import bawsys.bawProcessInstanceManager as bawPIM
+import logging, json, random, time
+from locust import task, SequentialTaskSet
 from bawsys.bawProcessInstanceManager import BpmProcessInstance as bpmPI
 from bawsys import bawEnvironment as bpmEnv
 from bawsys import bawSystem as bawSys 
@@ -42,15 +40,11 @@ class SequenceOfBpmTasks(SequentialTaskSet):
         self.bawLogin()
 
     def isActionEnabled(self, key):
-        actionEnabled = False
-        try:
-            if self.user.selectedUserActions != None:
-                userAction = self.user.selectedUserActions[key]
-                if userAction != None:
-                    actionEnabled = userAction == bpmEnv.BpmEnvironment.keyBAW_ACTION_ACTIVATED
-        except:
-            pass
-        return actionEnabled
+        actions = self.user.selectedUserActions
+        return actions is not None and actions.get(key) == bpmEnv.BpmEnvironment.keyBAW_ACTION_ACTIVATED
+
+    def _think(self):
+        time.sleep( random.randint(self.user.min_think_time, self.user.max_think_time) )
 
     def isVerboseEnabled(self):
         return self.user.verbose
@@ -207,28 +201,9 @@ class SequenceOfBpmTasks(SequentialTaskSet):
                     _taskList = None
                     size = 0
                     items = None
-                    if self.user.runningTraditional == False:
-
-                        # 20240817
-                        # size = restResponseManager.getObject("size")
-                        # items = restResponseManager.getObject("items")
-
-                        data = restResponseManager.getObject("data")
-                        size = data["size"]
-                        try:
-                            items = data["items"]
-                        except KeyError:
-                            pass
-
-                        # print("user: %s, size: %d", self.user.userCreds.getName(), size)
-
-                    else:
-                        data = restResponseManager.getObject("data")
-                        size = data["size"]
-                        try:
-                            items = data["items"]
-                        except KeyError:
-                            pass
+                    data = restResponseManager.getObject("data")
+                    size = data["size"]
+                    items = data.get("items")
 
                     if items != None:
                         if logging.getLogger().isEnabledFor(logging.DEBUG):
@@ -362,7 +337,6 @@ class SequenceOfBpmTasks(SequentialTaskSet):
     def bawLogin(self):        
         if self.user.loggedIn == False:
             if self.isActionEnabled(bpmEnv.BpmEnvironment.keyBAW_ACTION_LOGIN ):
-                uName = "n/a"
                 if self.user.userCreds != None:
                     self.user.loggedIn = False
                     self.user.cookieTraditional = None
@@ -380,8 +354,7 @@ class SequenceOfBpmTasks(SequentialTaskSet):
                     if self.user.loggedIn == True:
                         self.user.idleCounter = 0
                         logging.info("User[%s] - bawLogin - logged in", userName)
-                        think : int = random.randint(self.user.min_think_time, self.user.max_think_time)
-                        time.sleep( think )
+                        self._think()
                     else:
                         logging.error("User[%s] - bawLogin - failed login", userName)
 
@@ -395,8 +368,7 @@ class SequenceOfBpmTasks(SequentialTaskSet):
                         logging.debug("User[%s] - bawRefreshListTask num TASKS [%d]", self.user.userCreds.getName(),taskList.getCount())
                 else:
                     self.nothingToDo("bawRefreshListTask task in list")
-                think : int = random.randint(self.user.min_think_time, self.user.max_think_time)
-                time.sleep( think )
+                self._think()
         else:
             self.forceLogin()
 
@@ -416,14 +388,13 @@ class SequenceOfBpmTasks(SequentialTaskSet):
                                 logging.info("User[%s] - bawClaimTask - claimed task[%s] subject[%s]", self.user.userCreds.getName(), bpmTask.getId(), bpmTask.getSubject())
                             if logging.getLogger().isEnabledFor(logging.DEBUG):
                                 if self._taskGetDetails(bpmTask) == True:
-                                    logging.debug("bawClaimTask TASK [%s] DETAIL AFTER CLAIM actions[%s] variables[%s]", self.user.userCreds.getName(), bpmTask.getId(), bpmTask.getActions(), bpmTask.getVariableNames())
+                                    logging.debug("User[%s] - bawClaimTask TASK [%s] DETAIL AFTER CLAIM actions[%s] variables[%s]", self.user.userCreds.getName(), bpmTask.getId(), bpmTask.getActions(), bpmTask.getVariableNames())
                         else:
                             if logging.getLogger().isEnabledFor(logging.DEBUG):
                                 logging.debug("User[%s] - bawClaimTask TASK [%s] CONFLICT, cannot claim task, actions %s", self.user.userCreds.getName(), bpmTask.getId(), bpmTask.getActions())
                 else:
                     self.nothingToDo("bawClaimTask no task to claim")
-                think : int = random.randint(self.user.min_think_time, self.user.max_think_time)
-                time.sleep( think )
+                self._think()
         else:
             self.forceLogin()
 
@@ -470,8 +441,7 @@ class SequenceOfBpmTasks(SequentialTaskSet):
                         logging.debug("User[%s] - bawGetTaskData TASK [%s] CLEANED TASK DATA %s", self.user.userCreds.getName(), bpmTask.getId(), json.dumps(bpmTask.getTaskData(), indent = 2))
                 else:
                     self.nothingToDo("bawGetTaskData no task to set data")
-                think : int = random.randint(self.user.min_think_time, self.user.max_think_time)
-                time.sleep( think )
+                self._think()
         else:
             self.forceLogin()
 
@@ -527,8 +497,7 @@ class SequenceOfBpmTasks(SequentialTaskSet):
                                 logging.debug("User[%s] - bawReleaseTask TASK [%s] HAS NO ACTION_CANCELCLAIM, available actions %s", self.user.userCreds.getName(), bpmTask.getId(), bpmTask.getActions())
                 else:
                     self.nothingToDo("bawReleaseTask no task to release")
-                think : int = random.randint(self.user.min_think_time, self.user.max_think_time)
-                time.sleep( think )
+                self._think()
         else:
             self.forceLogin()
 

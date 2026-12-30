@@ -13,10 +13,8 @@ THE SOFTWARE IS PROVIDED “AS IS”, WITHOUT WARRANTY OF ANY KIND, EXPRESS OR I
 
 import bawsys.bawCommandLineManager as clpm
 from bawsys import bawEnvironment as bpmEnv
-from bawsys import bawSystem as bawSys
 from bawsys import bawTemplateManager as templMgr
-import requests, json, sys, logging, os
-from base64 import b64encode
+import sys, logging, os
 from bawsys import bawUtils as bawUtils 
 
 from contextlib import redirect_stdout
@@ -51,39 +49,28 @@ def generateOutputFileNames(payloadTemplateMgr: templMgr.PayloadTemplateManager,
 def writePayloadManagerTemplate(payloadTemplateMgr, _outputPayloadManager, _outputNameDataModel):
     templateName = "./bawsys/TEMPLATE_PAYLOAD_MANAGER.yp"
 
-    f1 = open(_outputPayloadManager, 'w')
-    f2 = open(templateName, 'r')
- 
-    f1.write("# ==================================\n")
-    f1.write("# Python code for payload manager\n# Application ["+payloadTemplateMgr.appName+"] Acronym ["+payloadTemplateMgr.appAcronym+"] Snapshot ["+payloadTemplateMgr.appSnapName+"] Tip ["+payloadTemplateMgr.appSnapTip+"]\n")
-    f1.write("# Application data model generated in file: "+_outputNameDataModel+"\n")
-    f1.write("# ==================================\n\n")
+    with open(_outputPayloadManager, 'w') as f1, open(templateName, 'r') as f2:
+        f1.write("# ==================================\n")
+        f1.write("# Python code for payload manager\n# Application ["+payloadTemplateMgr.appName+"] Acronym ["+payloadTemplateMgr.appAcronym+"] Snapshot ["+payloadTemplateMgr.appSnapName+"] Tip ["+payloadTemplateMgr.appSnapTip+"]\n")
+        f1.write("# Application data model generated in file: "+_outputNameDataModel+"\n")
+        f1.write("# ==================================\n\n")
 
-    # appending the contents of the second file to the first file
-    f1.write(f2.read())
-    f1.close()
-    f2.close()
+        # appending the contents of the second file to the first file
+        f1.write(f2.read())
 
 def writeAssertManagerTemplate(payloadTemplateMgr, _outputAssertManager):
     templateName = "./bawsys/TEMPLATE_ASSERT_MANAGER.yp"
 
-    f1 = open(_outputAssertManager, 'w')
-    f2 = open(templateName, 'r')
- 
-    f1.write("# ==================================\n")
-    f1.write("# Python code for assert manager\n# Application ["+payloadTemplateMgr.appName+"] Acronym ["+payloadTemplateMgr.appAcronym+"] Snapshot ["+payloadTemplateMgr.appSnapName+"] Tip ["+payloadTemplateMgr.appSnapTip+"]\n")
-    f1.write("# ==================================\n\n")
+    with open(_outputAssertManager, 'w') as f1, open(templateName, 'r') as f2:
+        f1.write("# ==================================\n")
+        f1.write("# Python code for assert manager\n# Application ["+payloadTemplateMgr.appName+"] Acronym ["+payloadTemplateMgr.appAcronym+"] Snapshot ["+payloadTemplateMgr.appSnapName+"] Tip ["+payloadTemplateMgr.appSnapTip+"]\n")
+        f1.write("# ==================================\n\n")
 
-    # appending the contents of the second file to the first file
-    f1.write(f2.read())
-    f1.close()
-    f2.close()
+        # appending the contents of the second file to the first file
+        f1.write(f2.read())
 
 def filesExists(fileNames):
-    for f in fileNames:
-        if os.path.exists(f):
-            return True
-    return False
+    return any(os.path.exists(f) for f in fileNames)
 
 def generateCodeFromTemplates(argv):
     """
@@ -129,6 +116,7 @@ def generateCodeFromTemplates(argv):
 
                 redirectOutput = False
                 outName = "stdout"
+                outAssertName = "stdout"
                 _outputNameSchema = "stdout"
                 _outputNameDataModel = "stdout"
                 if len(_outputPayloadManager) > 0:
@@ -155,7 +143,6 @@ def generateCodeFromTemplates(argv):
                         with open(_outputNameDataModel, 'w') as f:
                             with redirect_stdout(f):
                                 payloadTemplateMgr.printDataTypes()
-                            f.close()
 
                         print("Ouput PayloadManager to file ", _outputPayloadManager)
                         writePayloadManagerTemplate(payloadTemplateMgr, _outputPayloadManager, _outputNameDataModel)
@@ -167,7 +154,6 @@ def generateCodeFromTemplates(argv):
                         with open(_outputNameSchema, 'w') as fs:
                             with redirect_stdout(fs):
                                 payloadTemplateMgr.printSchemaDataTypes()
-                            fs.close()
                 else:
                     payloadTemplateMgr.printDataTypes()
                     payloadTemplateMgr.printSchemaDataTypes()

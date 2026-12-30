@@ -14,16 +14,12 @@ THE SOFTWARE IS PROVIDED “AS IS”, WITHOUT WARRANTY OF ANY KIND, EXPRESS OR I
 from bawsys import bawEnvironment as bpmEnv
 import bawsys.bawCommandLineManager as clpm
 import bawsys.bawCredentialsManager as creds
-from bawsys import bawSystem as bawSys
 from bawsys import bawUtils as bawUtils
-import sys, logging, json
+import sys, logging
 from json import JSONDecodeError
 import requests
 
-import http
-requests.packages.urllib3.disable_warnings() 
-
-import urllib3
+requests.packages.urllib3.disable_warnings()
 
 
 # IAM address (cp-console)
@@ -40,7 +36,7 @@ def _accessToken(baseHost, userName, userPassword):
         str: The access token retrieved from the authentication service.
     """    
     access_token : str = None
-    params : str = "grant_type=password&username="+userName+"&password="+userPassword+"&scope=openid"
+    params = {"grant_type": "password", "username": userName, "password": userPassword, "scope": "openid"}
     my_headers = {'Content-Type': 'application/x-www-form-urlencoded;charset=UTF-8'}
     response = requests.post(url=baseHost+"/idprovider/v1/auth/identitytoken", data=params, headers=my_headers, verify=False)
     if logging.getLogger().isEnabledFor(logging.DEBUG):
@@ -50,10 +46,8 @@ def _accessToken(baseHost, userName, userPassword):
             access_token = response.json()["access_token"]                
         except JSONDecodeError:
             logging.error("_accessToken error, user %s, response could not be decoded as JSON", userName)
-            response.failure("Response could not be decoded as JSON")
         except KeyError:
             logging.error("_accessToken error, user %s, did not contain expected key 'access_token'", userName)
-            response.failure("Response did not contain expected key 'access_token'")
     else:
         logging.error("_accessToken error, status code: %d, message: %s", response.status_code, response.text)
     return access_token
@@ -81,10 +75,8 @@ def _cp4baToken(baseHost, userName, iamToken):
             cp4ba_token = response.json()["accessToken"]                
         except JSONDecodeError:
             logging.error("_cp4baToken error, user %s, response could not be decoded as JSON", userName)
-            response.failure("Response could not be decoded as JSON")
         except KeyError:
             logging.error("_cp4baToken error, user %s, did not contain expected key 'accessToken'", userName)
-            response.failure("Response did not contain expected key 'accessToken'")
     else:
         logging.error("_cp4baToken error, status code: %d, messge: %s", response.status_code, response.text)
     return cp4ba_token
@@ -152,10 +144,8 @@ def _userOnboard(bpmEnvironment : bpmEnv.BpmEnvironment, users, domainName):
                     logging.info("Total onboarded users [%d] in a list of [%d]", countOnboarded, len(respResult))
                 except JSONDecodeError:
                     logging.error("_onboardUser error, response could not be decoded as JSON")
-                    response.failure("Response could not be decoded as JSON")
                 except KeyError:
                     logging.error("_onboardUser error, did not contain expected key 'access_token'")
-                    response.failure("Response did not contain expected key 'access_token'")
             else:
                 logging.error("_userOnboard error, status code: %d, messge: %s", response.status_code, response.text)
 

@@ -23,32 +23,23 @@ class CommandLineParamsManager:
     def builDictionary(self, argv, options, extendedOptions):
         try:
             opts, args = getopt.getopt(argv, options, extendedOptions)
-            for opt, arg in opts:
-                opt = opt.replace("-", "")
-                if opt in options or opt+"=" in extendedOptions:
-                    self.arguments[opt] = arg
-        except:
+        except getopt.GetoptError:
             self.arguments["__exit__"] = "true"
+            return
+        for opt, arg in opts:
+            opt = opt.lstrip("-")
+            if opt in options or opt+"=" in extendedOptions:
+                self.arguments[opt] = arg
 
     def isExit(self):
-        exit = False
-        try:
-            exit = self.arguments["__exit__"] == "true"
-        except:
-            pass
-        return exit
+        return self.arguments.get("__exit__") == "true"
     
     def getParam(self, opt, extOpt):
-        param = None
-        try:
-            if opt != None:
-                param =self.arguments[opt]
-            else:
-                if extOpt != None:
-                    param =self.arguments[extOpt]
-        except:
-            pass
-        return param
+        # short option first, then the long option
+        for key in (opt, extOpt):
+            if key is not None and key in self.arguments:
+                return self.arguments[key]
+        return None
     
     def dumpArguments(self):
         print(self.arguments)
