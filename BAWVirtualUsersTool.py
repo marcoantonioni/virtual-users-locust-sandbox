@@ -13,11 +13,9 @@ THE SOFTWARE IS PROVIDED “AS IS”, WITHOUT WARRANTY OF ANY KIND, EXPRESS OR I
 
 # Entry point for BAW Virtual Users Tool
 
-from locust import FastHttpUser, task, between, tag, events
+from locust import FastHttpUser, between, events
 from locust.runners import MasterRunner
-from json import JSONDecodeError
-import logging, sys
-from datetime import datetime
+import logging
 import bawsys.bawTasks as bpmTask
 import bawsys.bawProcessInstanceManager as bpmPIM
 
@@ -25,15 +23,13 @@ import bawsys.bawEnvironment as bawEnv
 import bawsys.bawUserTaskSubjects as bpmUTS
 import bawsys.bawCredentialsManager as bpmCreds
 import bawsys.bawExposedProcessManager as bpmExpProcs
-import bawsys.bawProcessInstanceManager as bawPIM
 import bawsys.bawUtils as bawUtils
 from bawsys import bawSystem as bawSys
 from bawsys import bawUniTestScenarioManager as bawUnitTests 
 from bawsys import bawUniTestScenarioSqliteExport as sqliteExporter
 from bawsys import bawUniTestScenarioAssertManager as scenarioAsserts
 
-import gevent, signal, time
-from locust import events
+import gevent, time
 from locust.runners import STATE_STOPPING, STATE_STOPPED, STATE_CLEANUP, WorkerRunner
 
 bpmEnvironment : bawEnv.BpmEnvironment = bawEnv.BpmEnvironment()
@@ -41,6 +37,19 @@ bpmUserSubjects : bpmUTS.BpmUserSubjects =bpmUTS.BpmUserSubjects()
 bpmExposedProcessManager : bpmExpProcs.BpmExposedProcessManager = bpmExpProcs.BpmExposedProcessManager()
 bpmProcessInstanceManager : bpmPIM.BpmProcessInstanceManager = bpmPIM.BpmProcessInstanceManager()
 credsMgr : bpmCreds.CredentialsManager = bpmCreds.CredentialsManager()
+# dynamic payload module, set by on_locust_init
+bpmDynamicModule = None
+
+# virtual user actions accepted in BAW_VU_ACTIONS
+_VALID_USER_ACTIONS = frozenset([
+    bawEnv.BpmEnvironment.keyBAW_ACTION_REFRESH_TASK_LIST,
+    bawEnv.BpmEnvironment.keyBAW_ACTION_CLAIM,
+    bawEnv.BpmEnvironment.keyBAW_ACTION_COMPLETE,
+    bawEnv.BpmEnvironment.keyBAW_ACTION_RELEASE,
+    bawEnv.BpmEnvironment.keyBAW_ACTION_GETDATA,
+    bawEnv.BpmEnvironment.keyBAW_ACTION_SETDATA,
+    bawEnv.BpmEnvironment.keyBAW_ACTION_CREATEPROCESS
+])
 
 class IBMBusinessAutomationWorkflowUser(FastHttpUser):
 
@@ -126,23 +135,14 @@ class IBMBusinessAutomationWorkflowUser(FastHttpUser):
         Returns:
         bool: True if the taskSubjectText is in the user's Subject list, False otherwise.
         """
-        found = False
-        userId = self.userCreds.getName()
         dictionary = bpmUserSubjects.getDictionary()
-        # print("======>> ", userId, dictionary)
-        if dictionary != None:
-            try:
-                taskSubjects = dictionary[userId]
-                for t in taskSubjects:          
-                    # print("======>> ", userId, t)          
-                    if bpmDynamicModule.isMatchingTaskSubject(taskSubjectText, t) != -1:
-                        found = True
-                        # print("====>>> taskSubject: ", userId, t, taskSubjectText)
-                        break
-            except:
-                # ignore, userId not in dictionary
-                pass
-        return found
+        if dictionary is None:
+            return False
+        # userId not in dictionary: no subjects for this user
+        for t in dictionary.get(self.userCreds.getName(), []):
+            if bpmDynamicModule.isMatchingTaskSubject(taskSubjectText, t) != -1:
+                return True
+        return False
     
     def getPIM(self):
         return bpmProcessInstanceManager
@@ -168,7 +168,7 @@ class IBMBusinessAutomationWorkflowUser(FastHttpUser):
                 actions = setOfActions.split(",")
                 for act in actions:
                     action = act.strip().upper()
-                    if (action == bawEnv.BpmEnvironment.keyBAW_ACTION_REFRESH_TASK_LIST or action == bawEnv.BpmEnvironment.keyBAW_ACTION_CLAIM) or action == bawEnv.BpmEnvironment.keyBAW_ACTION_COMPLETE or action == bawEnv.BpmEnvironment.keyBAW_ACTION_RELEASE or action == bawEnv.BpmEnvironment.keyBAW_ACTION_GETDATA or action == bawEnv.BpmEnvironment.keyBAW_ACTION_SETDATA or action == bawEnv.BpmEnvironment.keyBAW_ACTION_CREATEPROCESS:
+                    if action in _VALID_USER_ACTIONS:
                         self.selectedUserActions[action] = bawEnv.BpmEnvironment.keyBAW_ACTION_ACTIVATED
             else:
                 # abort run
@@ -193,7 +193,7 @@ class IBMBusinessAutomationWorkflowUser(FastHttpUser):
                 if strMaxInterctions != None:
                     try:
                         self.maxIdleLoops = int(strMaxInterctions)
-                    except:
+                    except ValueError:
                         # abort run
                         logging.error("Error in IDLE parameters !")
                         self.environment.runner.quit()
@@ -316,8 +316,8 @@ def on_locust_init(environment, **kwargs):
         _fullPathBawUsers = environment.parsed_options.BAW_USERS
         _fullPathBawTaskSubjects = environment.parsed_options.BAW_TASK_SUBJECTS
         _fullPathBawUserTaskSubjects = environment.parsed_options.BAW_USER_TASK_SUBJECTS
-        if _fullPathBawEnv == None or _fullPathBawUsers == None or _fullPathBawTaskSubjects == None or _fullPathBawUserTaskSubjects == None:
-            logging.error("ERROR missed one or both mandatory environment variables, BAW_ENV[%s] BAW_USERS[%s]", _fullPathBawEnv, _fullPathBawUsers)
+        if not (_fullPathBawEnv and _fullPathBawUsers and _fullPathBawTaskSubjects and _fullPathBawUserTaskSubjects):
+            logging.error("ERROR missed one or more mandatory environment variables, BAW_ENV[%s] BAW_USERS[%s] BAW_TASK_SUBJECTS[%s] BAW_USER_TASK_SUBJECTS[%s]", _fullPathBawEnv, _fullPathBawUsers, _fullPathBawTaskSubjects, _fullPathBawUserTaskSubjects)
             environment.runner.quit()
         else:
             logging.debug("Setup BAW environment with BAW_ENV[%s] BAW_USERS[%s] BAW_TASK_SUBJECTS[%s] BAW_USER_TASK_SUBJECTS[%s]", _fullPathBawEnv, _fullPathBawUsers, _fullPathBawTaskSubjects, _fullPathBawUserTaskSubjects)
@@ -336,7 +336,7 @@ def on_locust_init(environment, **kwargs):
             bpmUserSubjects.setDictionary(userSubjectsDictionary)
             bpmExposedProcessManager.LoadProcessInstancesInfos(bpmEnvironment, environment)
 
-            logging.debug("User Subjects Dictionary ", userSubjectsDictionary)
+            logging.debug("User Subjects Dictionary %s", userSubjectsDictionary)
             logging.info("*** BAW EXPOSED PROCESSES in Application [%s] Acronym [%s] Snapshot [%s] Tip [%s]", bpmExposedProcessManager.getAppName(), bpmExposedProcessManager.getAppAcronym(), bpmExposedProcessManager.getSnapshotName(), bpmExposedProcessManager.isTip())
             
             for key in bpmExposedProcessManager.getKeys():
@@ -356,7 +356,7 @@ def on_locust_init(environment, **kwargs):
 
 
             dynamicPLM : str = bpmEnvironment.getValue(bpmEnvironment.keyBAW_PAYLOAD_MANAGER)
-            global bpmDynamicModule 
+            global bpmDynamicModule
             try:
                 bpmDynamicModule = bawUtils.import_module(dynamicPLM)
             except (ImportError, ModuleNotFoundError, AttributeError):
@@ -416,66 +416,57 @@ def unitTestInstancesExporter(environment):
     try:
         time.sleep(15)
         scenarioMgr : bawUnitTests.TestScenarioManager = bawUnitTests.TestScenarioManager.getInstance()
-        # if running unit test
-        if scenarioMgr != None:
-            while not environment.runner.state in [STATE_STOPPING, STATE_STOPPED, STATE_CLEANUP]:
-                if bpmProcessInstanceManager != None:
-                    # export & save instances
-
-                    finished = scenarioMgr.pollInstances(bpmProcessInstanceManager)
-                    if finished:
-                        completionCause = "all instances completed"
-                        if scenarioMgr.timeLimitExceeded:
-                            completionCause = "time limit exceeded and some instances may be in active state"
-                        logging.info("Terminating unit test scenario, %s, stopping all virtual users.", completionCause)
-                        logging.info("Unit test scenario started at %s, ended at %s.", scenarioMgr.startedAtISO, scenarioMgr.endedAtISO)
-
-                        # termina esecuzione virtual users
-                        environment.runner.stop()
-
-                        logging.info("Exporting data of test scenario, wait...")
-
-                        listOfPids = bawUnitTests.TestScenarioManager.getInstance().listOfPids
-                        listOfInstances = bpmProcessInstanceManager.exportProcessInstancesDataByPid( bpmEnvironment=bpmEnvironment, listOfPids=listOfPids)
-                        ouputName = bpmEnvironment.getValue(bpmEnvironment.keyBAW_UNIT_TEST_OUT_FILE_NAME)
-
-                        intTimeExceeded = 0
-                        if scenarioMgr.timeLimitExceeded:
-                            intTimeExceeded = 1 
-                        assertsMgrName = bpmEnvironment.getValue(bpmEnvironment.keyBAW_UNIT_TEST_ASSERTS_MANAGER)
-                        if assertsMgrName == None:
-                            assertsMgrName = ""
-                        try:
-                            bawUtils._writeOutScenarioInstances(listOfInstances, ouputName, scenarioMgr.startedAtISO, scenarioMgr.endedAtISO, len(listOfInstances), intTimeExceeded, assertsMgrName)
-                            logging.info("Unit test data of [%d] process instances written to file [%s]", len(listOfInstances), ouputName)
-
-                            useSqlite = bpmEnvironment.getValue(bpmEnvironment.keyBAW_UNIT_TEST_OUT_USE_DB)
-                            if useSqlite != None:
-                                if useSqlite.lower() == "true":
-                                    dbName = bpmEnvironment.getValue(bpmEnvironment.keyBAW_UNIT_TEST_OUT_SQLITEDB_NAME)
-                                    sqLiteExporter : sqliteExporter.TestScenarioSqliteExporter = sqliteExporter.TestScenarioSqliteExporter(dbName)
-                                    sqLiteExporter.createDbAndSchema()
-                                    sqLiteExporter.setScenarioInfos(scenarioMgr.startedAtISO, scenarioMgr.endedAtISO, len(listOfInstances), intTimeExceeded, assertsMgrName)
-                                    sqLiteExporter.addScenario(listOfInstances)
-                                    logging.info("Unit test data of [%d] process instances written to db [%s]", len(listOfInstances), dbName)
-                                    bpmDynamicModuleAsserts = bawUtils.setupAssertsManagerModule(bpmEnvironment)                                                
-                                    assertsMgr : scenarioAsserts.ScenarioAssertsManager = scenarioAsserts.ScenarioAssertsManager(bpmEnvironment, bpmDynamicModuleAsserts)
-                                    assertsMgr.executeAsserts()
-
-                        except BaseException as exception:
-                            logging.warning(f"Exception Name: {type(exception).__name__}")
-                            logging.warning(f"Exception Desc: {exception}")
-                            logging.error("Error writing unit test process instance data")
-                        logging.info("Unit test scenario terminated")
-                        # elimina statistiche e termina esecuzione
-                        environment.stats.clear_all()
-                        environment.runner.quit()
-                        return
-                    
-                time.sleep(5)
-        else:
+        # if not running unit test
+        if scenarioMgr is None:
             logging.debug("Not unit testing")
-    except:
-        logging.error("Error running unitTestInstancesExporter")
-    return
+            return
 
+        while environment.runner.state not in [STATE_STOPPING, STATE_STOPPED, STATE_CLEANUP]:
+            # export & save instances
+            if scenarioMgr.pollInstances(bpmProcessInstanceManager):
+                completionCause = "all instances completed"
+                if scenarioMgr.timeLimitExceeded:
+                    completionCause = "time limit exceeded and some instances may be in active state"
+                logging.info("Terminating unit test scenario, %s, stopping all virtual users.", completionCause)
+                logging.info("Unit test scenario started at %s, ended at %s.", scenarioMgr.startedAtISO, scenarioMgr.endedAtISO)
+
+                # termina esecuzione virtual users
+                environment.runner.stop()
+
+                logging.info("Exporting data of test scenario, wait...")
+
+                listOfPids = scenarioMgr.listOfPids
+                listOfInstances = bpmProcessInstanceManager.exportProcessInstancesDataByPid( bpmEnvironment=bpmEnvironment, listOfPids=listOfPids)
+                ouputName = bpmEnvironment.getValue(bpmEnvironment.keyBAW_UNIT_TEST_OUT_FILE_NAME)
+
+                intTimeExceeded = 1 if scenarioMgr.timeLimitExceeded else 0
+                assertsMgrName = bpmEnvironment.getValue(bpmEnvironment.keyBAW_UNIT_TEST_ASSERTS_MANAGER) or ""
+                try:
+                    bawUtils._writeOutScenarioInstances(listOfInstances, ouputName, scenarioMgr.startedAtISO, scenarioMgr.endedAtISO, len(listOfInstances), intTimeExceeded, assertsMgrName)
+                    logging.info("Unit test data of [%d] process instances written to file [%s]", len(listOfInstances), ouputName)
+
+                    useSqlite = bpmEnvironment.getValue(bpmEnvironment.keyBAW_UNIT_TEST_OUT_USE_DB)
+                    if useSqlite != None and useSqlite.lower() == "true":
+                        dbName = bpmEnvironment.getValue(bpmEnvironment.keyBAW_UNIT_TEST_OUT_SQLITEDB_NAME)
+                        sqLiteExporter : sqliteExporter.TestScenarioSqliteExporter = sqliteExporter.TestScenarioSqliteExporter(dbName)
+                        sqLiteExporter.createDbAndSchema()
+                        sqLiteExporter.setScenarioInfos(scenarioMgr.startedAtISO, scenarioMgr.endedAtISO, len(listOfInstances), intTimeExceeded, assertsMgrName)
+                        sqLiteExporter.addScenario(listOfInstances)
+                        logging.info("Unit test data of [%d] process instances written to db [%s]", len(listOfInstances), dbName)
+                        bpmDynamicModuleAsserts = bawUtils.setupAssertsManagerModule(bpmEnvironment)
+                        assertsMgr : scenarioAsserts.ScenarioAssertsManager = scenarioAsserts.ScenarioAssertsManager(bpmEnvironment, bpmDynamicModuleAsserts)
+                        assertsMgr.executeAsserts()
+
+                except Exception as exception:
+                    logging.warning(f"Exception Name: {type(exception).__name__}")
+                    logging.warning(f"Exception Desc: {exception}")
+                    logging.error("Error writing unit test process instance data")
+                logging.info("Unit test scenario terminated")
+                # elimina statistiche e termina esecuzione
+                environment.stats.clear_all()
+                environment.runner.quit()
+                return
+
+            time.sleep(5)
+    except Exception:
+        logging.error("Error running unitTestInstancesExporter")

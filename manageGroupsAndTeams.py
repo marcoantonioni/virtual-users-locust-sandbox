@@ -12,12 +12,11 @@ THE SOFTWARE IS PROVIDED “AS IS”, WITHOUT WARRANTY OF ANY KIND, EXPRESS OR I
 """
 
 import bawsys.bawCommandLineManager as clpm
-import bawsys.bawExposedProcessManager as bpmExpProcs
 from bawsys import bawEnvironment as bpmEnv
 from bawsys import bawSystem as bawSys
-import requests, json, sys, logging, csv
+import requests, sys, logging, csv
 from json import JSONDecodeError
-from base64 import b64encode
+from urllib.parse import quote
 from bawsys import bawUtils as bawUtils 
 
 class GroupsTeamsManager:
@@ -53,25 +52,14 @@ class GroupsTeamsManager:
         self.dictOfTeams = {}
         self.filteredListOfTeamInfo = []
 
-        userName = bpmEnvironment.getValue(bpmEnv.BpmEnvironment.keyBAW_POWER_USER_NAME)
-        userPassword = bpmEnvironment.getValue(bpmEnv.BpmEnvironment.keyBAW_POWER_USER_PASSWORD)
-        runningTraditional = bawSys._isBawTraditional(bpmEnvironment)
-        if runningTraditional == True:
-            self.cookieTraditional = bawSys._loginTraditional(self.bpmEnvironment, userName, userPassword)
-            if self.cookieTraditional != None:
-                self.loggedIn = True
-        else:
-            baseHost : str = bawUtils.removeSlash(self.bpmEnvironment.getValue(bpmEnv.BpmEnvironment.keyBAW_BASE_HOST), False)
+        self.loggedIn, self.authorizationBearerToken, self.cookieTraditional, self._headers = bawSys.loginPowerUser(bpmEnvironment)
+        if self.loggedIn and not bawSys._isBawTraditional(bpmEnvironment):
+            # BPMCSRFToken is required by team bindings operations
+            userName = bpmEnvironment.getValue(bpmEnv.BpmEnvironment.keyBAW_POWER_USER_NAME)
+            userPassword = bpmEnvironment.getValue(bpmEnv.BpmEnvironment.keyBAW_POWER_USER_PASSWORD)
+            baseHost : str = bawUtils.removeSlash(bpmEnvironment.getValue(bpmEnv.BpmEnvironment.keyBAW_BASE_HOST), False)
             self.csrfToken = bawSys._csrfToken(bpmEnvironment, baseHost, userName, userPassword)
-            self.authorizationBearerToken = bawSys._loginZen(self.bpmEnvironment, userName, userPassword)
-            if self.authorizationBearerToken != None and self.csrfToken != None:
-                self.loggedIn = True
-
-        if self.loggedIn == True:
-            if runningTraditional == False:
-                self._headers['Authorization'] = 'Bearer '+self.authorizationBearerToken
-            else:
-                self._headers['Authorization'] = bawUtils._basicAuthHeader(userName, userPassword)
+            self.loggedIn = self.csrfToken != None
 
     def _dumpError(self, context, response):
         bpmErrorMessage = ''
@@ -114,21 +102,7 @@ class GroupsTeamsManager:
                     groupName = groupName.strip()
                 if groupName.startswith("#") == False:
 
-                    usersList = []
-                    rangeOfUsers = bawSys.usersRange( userName )
-                    if rangeOfUsers != None:
-                        userFrom = rangeOfUsers["infoFrom"]
-                        userTo = rangeOfUsers["infoTo"]
-                        idxFrom = userFrom["number"]
-                        idxTo = userTo["number"]
-                        namePrefix = userFrom["name"]
-                        totUsers = (idxTo - idxFrom) + 1
-                        i = 0
-                        while idxFrom <= idxTo:
-                            usersList.append(namePrefix+str(idxFrom))
-                            idxFrom += 1                    
-                    else:
-                        usersList.append(userName)
+                    usersList = bawSys.expandUserNames(userName)
 
                     # crea oggetto Gruppo e associa utenze
                     try:
@@ -144,7 +118,7 @@ class GroupsTeamsManager:
                                 bpmGrpInfo.operateGroup.members = [] + group.members
                                 
                         self.filteredListOfGroupsInfo.append(bpmGrpInfo)
-                    except:
+                    except KeyError:
                         logging.warning("_readGroupsArchive error, group '%s' not present on server, skipped", groupName)
 
         return True
@@ -169,7 +143,7 @@ class GroupsTeamsManager:
         self.appSnapName : str = self.bpmEnvironment.getValue(bpmEnv.BpmEnvironment.keyBAW_PROCESS_APPLICATION_SNAPSHOT_NAME)
         self.appSnapTip : str = self.bpmEnvironment.getValue(bpmEnv.BpmEnvironment.keyBAW_PROCESS_APPLICATION_SNAPSHOT_USE_TIP)
         self.useTip = False
-        if self.appSnapTip.lower() == "true":
+        if (self.appSnapTip or "").lower() == "true":
             self.useTip = True
         if self.appSnapName == None or self.appSnapName == "":
             self.useTip = True
@@ -179,7 +153,7 @@ class GroupsTeamsManager:
         uriBaseRest = baseUri+"/rest/bpm/wle/v1"
 
         urlGroups = hostUrl+uriBaseRest+"/groups?includeDeleted=false&parts=all"
-        response = requests.get(url=urlGroups, headers=self._headers, verify=False)
+        response = requests.get(url=urlGroups, headers=self._headers, verify=False, timeout=bawUtils.HTTP_TIMEOUT)
         if response.status_code == 200:
             data = response.json()["data"]
             groups = data["groups"]
@@ -222,8 +196,8 @@ class GroupsTeamsManager:
             if opGrp.members != None:
                 print("Updating group", grpName)
                 for user in opGrp.members:
-                    urlGroup = hostUrl+uriBaseRest+"/group/"+grpName+"?action="+action+"&user="+user+"&parts=none"
-                    response = requests.put(url=urlGroup, headers=self._headers, verify=False)
+                    urlGroup = hostUrl+uriBaseRest+"/group/"+quote(grpName, safe="")+"?action="+action+"&user="+quote(user, safe="")+"&parts=none"
+                    response = requests.put(url=urlGroup, headers=self._headers, verify=False, timeout=bawUtils.HTTP_TIMEOUT)
                     if response.status_code >= 300:
                         self._dumpError("_operateGroups", response)
                         sys.exit()
@@ -273,21 +247,7 @@ class GroupsTeamsManager:
                 if teamName != "":
                     teamName = teamName.strip()
                 if teamName.startswith("#") == False:
-                    usersList = []
-                    rangeOfUsers = bawSys.usersRange( userName )
-                    if rangeOfUsers != None:
-                        userFrom = rangeOfUsers["infoFrom"]
-                        userTo = rangeOfUsers["infoTo"]
-                        idxFrom = userFrom["number"]
-                        idxTo = userTo["number"]
-                        namePrefix = userFrom["name"]
-                        totUsers = (idxTo - idxFrom) + 1
-                        i = 0
-                        while idxFrom <= idxTo:
-                            usersList.append(namePrefix+str(idxFrom))
-                            idxFrom += 1                    
-                    else:
-                        usersList.append(userName)
+                    usersList = bawSys.expandUserNames(userName)
 
                     # crea oggetto Team e associa utenze
                     try:
@@ -313,7 +273,7 @@ class GroupsTeamsManager:
                             else:
                                 bpmTeamInfo.operateTeam.members = [] + usersList                
                         self.filteredListOfTeamInfo.append(bpmTeamInfo)
-                    except:
+                    except KeyError:
                         logging.warning("_readTeamsArchive error, Team '%s' not present on server, skipped", teamName)
 
         return True
@@ -337,7 +297,7 @@ class GroupsTeamsManager:
         self.appSnapName : str = self.bpmEnvironment.getValue(bpmEnv.BpmEnvironment.keyBAW_PROCESS_APPLICATION_SNAPSHOT_NAME)
         self.appSnapTip : str = self.bpmEnvironment.getValue(bpmEnv.BpmEnvironment.keyBAW_PROCESS_APPLICATION_SNAPSHOT_USE_TIP)
         self.useTip = False
-        if self.appSnapTip.lower() == "true":
+        if (self.appSnapTip or "").lower() == "true":
             self.useTip = True
         if self.appSnapName == None or self.appSnapName == "":
             self.useTip = True
@@ -353,7 +313,7 @@ class GroupsTeamsManager:
         self._headers['BPMCSRFToken'] = self.csrfToken
 
         urlTeamBindings = hostUrl+uriBaseRest+"/"+self.appAcronym+"/versions/"+self.appSnapName+"/team_bindings"
-        response = requests.get(url=urlTeamBindings, headers=self._headers, verify=False)
+        response = requests.get(url=urlTeamBindings, headers=self._headers, verify=False, timeout=bawUtils.HTTP_TIMEOUT)
         if response.status_code == 200:
             team_bindings = response.json()["team_bindings"]
             for t in team_bindings:
@@ -375,7 +335,7 @@ class GroupsTeamsManager:
         Returns:
             bool: True if operation was successful, False otherwise.
         """        
-        ok = False
+        ok = True
         # legge lista gruppi da server
         hostUrl : str = bawUtils.removeSlash(self.bpmEnvironment.getValue(bpmEnv.BpmEnvironment.keyBAW_BASE_HOST), False)
         baseUri : str = bawUtils.removeSlash(self.bpmEnvironment.getValue(bpmEnv.BpmEnvironment.keyBAW_BASE_URI_SERVER), False)
@@ -389,7 +349,7 @@ class GroupsTeamsManager:
 
         teamInfo : bawSys.TeamBindingInfo = None 
         for teamInfo in self.filteredListOfTeamInfo:
-            urlUpdate = urlTeamBindingsBase + teamInfo.name            
+            urlUpdate = urlTeamBindingsBase + quote(teamInfo.name, safe="")
             print("Updating team [",teamInfo.name,"] users[",len(teamInfo.operateTeam.members),"] groups[",len(teamInfo.operateTeam.groups),"]")
             response = None
             data = {}
@@ -404,7 +364,7 @@ class GroupsTeamsManager:
 
                 # print(json.dumps(data, indent = 2))
 
-                response = requests.post(url=urlUpdate, headers=self._headers, json=data, verify=False)
+                response = requests.post(url=urlUpdate, headers=self._headers, json=data, verify=False, timeout=bawUtils.HTTP_TIMEOUT)
             else:
                 if teamInfo.operateTeam.members != None:
                     data["remove_users"] = teamInfo.operateTeam.members
@@ -415,7 +375,7 @@ class GroupsTeamsManager:
 
                 # print(json.dumps(data, indent = 2))
 
-                response = requests.delete(url=urlUpdate, headers=self._headers, json=data, verify=False)
+                response = requests.delete(url=urlUpdate, headers=self._headers, json=data, verify=False, timeout=bawUtils.HTTP_TIMEOUT)
             
             if response.status_code >= 300:
                 self._dumpError("_operateTeams", response)

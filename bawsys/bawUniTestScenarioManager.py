@@ -12,13 +12,14 @@ THE SOFTWARE IS PROVIDED “AS IS”, WITHOUT WARRANTY OF ANY KIND, EXPRESS OR I
 """
 
 import bawsys.bawEnvironment as bawEnv
-import bawsys.bawSystem as bawSys
 import bawsys.bawUtils as bawUtils
 from bawsys.bawProcessInstanceManager import BpmProcessInstance
 from bawsys.bawProcessInstanceManager import BpmProcessInstanceManager
-from bawsys.bawProcessInstanceManager import BpmExecProcessInstance
 import logging
 from datetime import datetime
+
+# states of a process instance that is not going to change anymore
+_FINAL_STATES = ("Completed", "Terminated", "Failed")
 
 class TestScenarioManager:
     tsMgr = None
@@ -44,8 +45,7 @@ class TestScenarioManager:
         terminateUnitTest = True
         strNumProcesses = self.bpmEnvironment.getValue(bawEnv.BpmEnvironment.keyBAW_PROCESS_INSTANCES_MAX)
         if strNumProcesses != None:      
-            strMaxDuration = self.bpmEnvironment.getValue(bawEnv.BpmEnvironment.keyBAW_UNIT_TEST_MAX_DURATION);
-            maxDuration = 5
+            strMaxDuration = self.bpmEnvironment.getValue(bawEnv.BpmEnvironment.keyBAW_UNIT_TEST_MAX_DURATION)
             if strMaxDuration != None:
                 maxDuration = int(strMaxDuration)
                 self.endedAt = datetime.now()
@@ -60,12 +60,10 @@ class TestScenarioManager:
                 terminateUnitTest = False   
                 if len(self.listOfPids) >= numProcesses:
                     counter = 0
-                    procInstance : BpmExecProcessInstance = None
                     for pid in self.listOfPids:
                         procInstance = bpmProcessInstanceManager.getProcessInstanceByPid(self.bpmEnvironment, pid, variables=False)
                         if procInstance != None:
-                            strState = procInstance.executionState
-                            if strState in ["Completed","Terminated","Failed"]:
+                            if procInstance.executionState in _FINAL_STATES:
                                 counter += 1
                         else:
                             logging.error("Error getting process status for pid [%s]", pid)

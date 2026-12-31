@@ -18,6 +18,13 @@ import bawsys.bawUtils as bawUtils
 import bawsys.bawExposedProcessManager as bpmExpProcs
 
 class DataTypeTemplate:
+
+    # BAW type class -> JSON schema type (default 'object')
+    SCHEMA_TYPES = {"String": "string", "Boolean": "boolean", "Integer": "integer", "Decimal": "number", "Date": "string", "Time": "string"}
+
+    # BAW type class -> python code of the default value (default empty string)
+    DEFAULT_VALUES = {"Boolean": "False", "Integer": "0", "Decimal": "0.0", "Date": "None", "Time": "None"}
+
     def __init__(self, dtName: str, dtId: str, snapId: str, appId: str, properties):
         self.dtName : str = dtName
         self.dtId : str = dtId
@@ -34,29 +41,38 @@ class DataTypeTemplate:
     def buildClassRefKey(self, pdtId, pdtSnapId):
         return pdtId+"/"+pdtSnapId
 
+    def _resolveProperties(self, dataTypeTemplatesByClassRef: dict):
+        """
+        Returns a list of tuples (name, typeClass, isArray, referencedTypeName)
+        referencedTypeName is None if the property is not a reference to another data type
+        """
+        resolved = []
+        for prop in self.properties:
+            referencedType: DataTypeTemplate = None
+            try:
+                pClassRef = prop["typeClassRef"]
+                if pClassRef != None:
+                    referencedType = dataTypeTemplatesByClassRef[self.buildClassRefKey(pClassRef, prop["typeClassSnapshotId"])]
+            except KeyError:
+                pass
+            referencedTypeName = None
+            if referencedType != None:
+                referencedTypeName = referencedType.dtName
+            resolved.append((prop["name"], prop["typeClass"], prop["isArray"], referencedTypeName))
+        return resolved
+
+    def _buildReferences(self, title: str, resolvedProperties):
+        refs = "#==========================\n# "+title+"\n" 
+        for pName, pClass, pIsArr, referencedTypeName in resolvedProperties:
+            if referencedTypeName != None:
+                refs += '# \''+pName+'\' of type '+referencedTypeName+"\n"
+        return refs
 
     #================================
     # Schema
 
     def buildJsonArributeForSchema(self, pName: str, pClass: str, pIsArr: bool, referencedTypeName: str):
-        attrType = "object"
-        if pClass == "String":
-            attrType = "string"
-            
-        if pClass == "Boolean":
-            attrType = "boolean"
-            
-        if pClass == "Integer":
-            attrType = "integer"
-
-        if pClass == "Decimal":
-            attrType = "number"
-            
-        if pClass == "Date":
-            attrType = "string"
-
-        if pClass == "Time":
-            attrType = "string"
+        attrType = self.SCHEMA_TYPES.get(pClass, "object")
 
         if referencedTypeName != None:
             attrType = "object"
@@ -66,121 +82,28 @@ class DataTypeTemplate:
         return '"'+pName+'": {"type": "'+attrType+'"}'
 
     def builTemplateForSchema(self, dataTypeTemplatesByClassRef: dict):
-        #self.templateBuilt = True
-        referencedTypes = []
-        idxTemplate = 1
-        attribs = ""
-        tot = len(self.properties)
-        for prop in self.properties:
-            pName = prop["name"]
-            pClass = prop["typeClass"]
-            pIsArr = prop["isArray"]
-            isArr = "False"
-            if pIsArr == True:
-                isArr = "True"
-            pClassRef = None
-            pClasSnapId = None
-            referencedType: DataTypeTemplate = None
-
-            try:
-                pClassRef = prop["typeClassRef"]
-                if pClassRef != None:
-                    pClasSnapId = prop["typeClassSnapshotId"]
-                    referencedType = dataTypeTemplatesByClassRef[self.buildClassRefKey(pClassRef, pClasSnapId)]
-            except KeyError:
-                pass
-
-            referencedTypeName = None
-            if referencedType != None:
-                referencedTypeName = referencedType.dtName                       
-
-            if referencedTypeName != None:
-                referencedTypes.append('\''+pName+'\' of type '+referencedTypeName)
-            attrib = self.buildJsonArributeForSchema(pName, pClass, pIsArr, referencedTypeName)
-            attribs += attrib
-            if (tot > 1):
-                attribs += ", "
-            idxTemplate = idxTemplate + 1
-            tot = tot -1
-        refs = "#==========================\n# Create Json schema for "+self.dtName+" json type\n" 
-        for r in referencedTypes:
-            refs += '# '+r
-            refs += "\n"
+        resolved = self._resolveProperties(dataTypeTemplatesByClassRef)
+        attribs = ", ".join([self.buildJsonArributeForSchema(pName, pClass, pIsArr, refName) for pName, pClass, pIsArr, refName in resolved])
+        refs = self._buildReferences("Create Json schema for "+self.dtName+" json type", resolved)
         self.dtSchemaTypeTemplate = refs+'jschema_'+self.dtName+'= {\n    "name": "'+self.dtName+'",\n    "properties": {\n        '+attribs.replace("}, ","},\n        ")+'},\n    "additionalProperties": False\n}'
 
     #================================
 
-
-
     def buildJsonArribute(self, pName: str, pClass: str, pIsArr: bool, referencedTypeName: str):
-        templatePayload = ""
-
-        attrVal = '""'
-        if pClass == "Boolean":
-            attrVal = "False"
-            
-        if pClass == "Integer":
-            attrVal = "0"
-
-        if pClass == "Decimal":
-            attrVal = "0.0"
-            
-        if pClass == "Date":
-            attrVal = "None"
-
-        if pClass == "Time":
-            attrVal = "None"
+        attrVal = self.DEFAULT_VALUES.get(pClass, '""')
 
         if referencedTypeName != None:
             attrVal = '{}'
 
         if pIsArr == True:
-            templatePayload = '"'+pName+'": []'
-        else:
-            templatePayload = '"'+pName+'": '+attrVal
-        return templatePayload
+            return '"'+pName+'": []'
+        return '"'+pName+'": '+attrVal
 
     def builTemplate(self, dataTypeTemplatesByClassRef: dict):
         self.templateBuilt = True
-        referencedTypes = []
-        idxTemplate = 1
-        attribs = ""
-        tot = len(self.properties)
-        for prop in self.properties:
-            pName = prop["name"]
-            pClass = prop["typeClass"]
-            pIsArr = prop["isArray"]
-            isArr = "False"
-            if pIsArr == True:
-                isArr = "True"
-            pClassRef = None
-            pClasSnapId = None
-            referencedType: DataTypeTemplate = None
-
-            try:
-                pClassRef = prop["typeClassRef"]
-                if pClassRef != None:
-                    pClasSnapId = prop["typeClassSnapshotId"]
-                    referencedType = dataTypeTemplatesByClassRef[self.buildClassRefKey(pClassRef, pClasSnapId)]
-            except KeyError:
-                pass
-
-            referencedTypeName = None
-            if referencedType != None:
-                referencedTypeName = referencedType.dtName                       
-
-            if referencedTypeName != None:
-                referencedTypes.append('\''+pName+'\' of type '+referencedTypeName)
-            attrib = self.buildJsonArribute(pName, pClass, pIsArr, referencedTypeName)
-            attribs += attrib
-            if (tot > 1):
-                attribs += ", "
-            idxTemplate = idxTemplate + 1
-            tot = tot -1
-        refs = "#==========================\n# Create "+self.dtName+" json object\n" 
-        for r in referencedTypes:
-            refs += '# '+r
-            refs += "\n"
+        resolved = self._resolveProperties(dataTypeTemplatesByClassRef)
+        attribs = ", ".join([self.buildJsonArribute(pName, pClass, pIsArr, refName) for pName, pClass, pIsArr, refName in resolved])
+        refs = self._buildReferences("Create "+self.dtName+" json object", resolved)
         self.dtTypeTemplate = refs+'def new'+self.dtName+'():\n    return {'+attribs+'}'
 
 class PayloadTemplateManager:
@@ -194,40 +117,17 @@ class PayloadTemplateManager:
         self.appSnapTip = None
         self.useTip = False
 
-        self.loggedIn = False
-        self.authorizationBearerToken : str = None
-        self.cookieTraditional = None
         self.bpmEnvironment = bpmEnvironment
-        self._headers = {'Content-Type': 'application/json', 'Accept': 'application/json'}
-
-        userName = bpmEnvironment.getValue(bpmEnv.BpmEnvironment.keyBAW_POWER_USER_NAME)
-        userPassword = bpmEnvironment.getValue(bpmEnv.BpmEnvironment.keyBAW_POWER_USER_PASSWORD)
-        runningTraditional = bawSys._isBawTraditional(bpmEnvironment)
-        if runningTraditional == True:
-            self.cookieTraditional = bawSys._loginTraditional(self.bpmEnvironment, userName, userPassword)
-            if self.cookieTraditional != None:
-                self.loggedIn = True
-        else:
-            self.authorizationBearerToken = bawSys._loginZen(self.bpmEnvironment, userName, userPassword)
-            if self.authorizationBearerToken != None:
-                self.loggedIn = True
-
-        if self.loggedIn == True:
-            if runningTraditional == False:
-                self._headers['Authorization'] = 'Bearer '+self.authorizationBearerToken
-            else:
-                self._headers['Authorization'] = bawUtils._basicAuthHeader(userName, userPassword)
+        self.loggedIn, self.authorizationBearerToken, self.cookieTraditional, self._headers = bawSys.loginPowerUser(bpmEnvironment)
 
     def buildDataTypeTemplates(self, hostUrl, baseUri, dtName, dtId, snapId, appId):
 
-        if baseUri == None:
-            baseUri = ""
         uriBaseRest = baseUri+"/rest/bpm/wle/v1"
 
         uriData = dtId+"?snapshotId="+snapId+"&processAppId="+appId
         urlDataType = hostUrl+uriBaseRest+"/businessobject/"+uriData
 
-        response = requests.get(url=urlDataType, headers=self._headers, verify=False)
+        response = requests.get(url=urlDataType, headers=self._headers, verify=False, timeout=bawUtils.HTTP_TIMEOUT)
         if response.status_code == 200:
             data = response.json()["data"]
             properties = data["properties"]
@@ -244,23 +144,19 @@ class PayloadTemplateManager:
 
         self.appAcronym : str = bpmEnvironment.getValue(bpmEnv.BpmEnvironment.keyBAW_PROCESS_APPLICATION_ACRONYM)
         self.appName : str = bpmEnvironment.getValue(bpmEnv.BpmEnvironment.keyBAW_PROCESS_APPLICATION_NAME)
-        self.appSnapName : str = bpmEnvironment.getValue(bpmEnv.BpmEnvironment.keyBAW_PROCESS_APPLICATION_SNAPSHOT_NAME)
-        self.appSnapTip : str = bpmEnvironment.getValue(bpmEnv.BpmEnvironment.keyBAW_PROCESS_APPLICATION_SNAPSHOT_USE_TIP)
-        self.useTip = False
-        if self.appSnapTip.lower() == "true":
-            self.useTip = True
-        if self.appSnapName == None or self.appSnapName == "":
+        self.appSnapName : str = bpmEnvironment.getValue(bpmEnv.BpmEnvironment.keyBAW_PROCESS_APPLICATION_SNAPSHOT_NAME) or ""
+        self.appSnapTip : str = bpmEnvironment.getValue(bpmEnv.BpmEnvironment.keyBAW_PROCESS_APPLICATION_SNAPSHOT_USE_TIP) or ""
+        self.useTip = self.appSnapTip.lower() == "true"
+        if self.appSnapName == "":
             self.useTip = True
 
-        if baseUri == None:
-            baseUri = ""
         uriBaseRest = baseUri+"/rest/bpm/wle/v1"
 
 
         # legge applicazioni
         applicationInfo : bawSys.ApplicationInfo = None
         urlApps = hostUrl+uriBaseRest+"/processApps"
-        response = requests.get(url=urlApps, headers=self._headers, verify=False)
+        response = requests.get(url=urlApps, headers=self._headers, verify=False, timeout=bawUtils.HTTP_TIMEOUT)
         if response.status_code == 200:
             data = response.json()["data"]
             processAppsList = data["processAppsList"]
@@ -282,7 +178,7 @@ class PayloadTemplateManager:
                 logging.error("Error, application not found")
                 sys.exit()
 
-            response = requests.get(url=urlAssetts, headers=self._headers, verify=False)
+            response = requests.get(url=urlAssetts, headers=self._headers, verify=False, timeout=bawUtils.HTTP_TIMEOUT)
             if response.status_code == 200:
                 data = response.json()["data"]
                 snapshotId = data["snapshotId"]
@@ -313,7 +209,6 @@ class PayloadTemplateManager:
         self.buildTypeTemplateForSchema()
 
     def printDataTypes(self):
-        indent = False
         print("# ==================================")
         print("# Python code for data model objects\n# Application ["+self.appName+"] Acronym ["+self.appAcronym+"] Snapshot ["+self.appSnapName+"] Tip ["+str(self.useTip)+"]")
         print("# ==================================\n")
@@ -323,7 +218,6 @@ class PayloadTemplateManager:
             print(payloadTemplate+"\n\n")
 
     def printSchemaDataTypes(self):
-        indent = False
         print("# ==================================")
         print("# Python code for JSON schema data model objects\n# Application ["+self.appName+"] Acronym ["+self.appAcronym+"] Snapshot ["+self.appSnapName+"] Tip ["+str(self.useTip)+"]")
         print("# ==================================\n")

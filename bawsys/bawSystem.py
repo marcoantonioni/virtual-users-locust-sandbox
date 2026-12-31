@@ -11,7 +11,7 @@ The above copyright notice and this permission notice shall be included in all c
 THE SOFTWARE IS PROVIDED “AS IS”, WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 """
 
-import requests, random, logging, sys, re, base64, json
+import requests, random, logging, sys, re
 from json import JSONDecodeError
 import bawsys.bawEnvironment as bpmEnv
 import bawsys.bawUtils as bawUtils
@@ -187,37 +187,17 @@ class BpmTask:
         self.subject = task["TAD_DISPLAY_NAME"]
         self.role = task["ASSIGNED_TO_ROLE_DISPLAY_NAME"]
         self.processAppAcronym = task["PROCESS_APP_ACRONYM"]
-        self.systemID = ""
-        self.snapshotName = ""
-        self.snapshotId = ""
+        self.processName = ""
         # next differs fields between traditional and container runtime
-        try:
-            self.bpmSystemID = task["systemID"]
-        except:
-            pass
-        try:
-            # null se Tip
-            self.snapshotName = task["SNAPSHOT_NAME"]
-        except:
-            pass
-        try:
-            # null se Tip
-            self.snapshotId = task["SNAPSHOT_ID"]
-        except:
-            pass
-        try:
+        # systemID is present only for federated systems
+        self.systemID = task.get("systemID") or ""
+        # null if Tip
+        self.snapshotName = task.get("SNAPSHOT_NAME", "")
+        self.snapshotId = task.get("SNAPSHOT_ID", "")
+        if "PT_NAME" in task:
             self.processName = task["PT_NAME"]
-        except:
-            try:
-                tmpName = self.processName = task["PI_NAME"]
-                self.processName = tmpName.split(":")[0]
-            except:
-                pass
-
-        """
-            "TASK.FLOW_OBJECT_ID": "eb16e17d-545c-4cda-b890-0b623d8363bf",
-        """
-
+        elif "PI_NAME" in task:
+            self.processName = task["PI_NAME"].split(":")[0]
 
     def getId(self):
         return self.id
@@ -264,10 +244,7 @@ class BpmTask:
         self.actions = actions
 
     def hasAction(self, action):
-        for act in self.actions:
-            if act == action:
-                return True
-        return False
+        return action in self.actions
     
     def setTaskData(self, data):
         self.data = data
@@ -285,24 +262,16 @@ class BpmTask:
         return self.federatedSystem != None
 
     def buildListOfVarNames(self):
-        paramVarNames = ""
-        allNames = self.getVariableNames()
-        totNames = len(allNames)
-        for pName in allNames:
-            paramVarNames = paramVarNames + pName
-            totNames = totNames - 1
-            if totNames > 0:
-                paramVarNames = paramVarNames + ","
-        return paramVarNames
+        return ",".join(self.getVariableNames())
 
 class BpmTaskList:
     count : int = 0
     bpmTasks : BpmTask = None
-    bpmFederatedSystems = dict()
 
     def __init__(self, count, bpmTasks):
         self.count = count
         self.bpmTasks = bpmTasks
+        self.bpmFederatedSystems = dict()
 
     def getCount(self):
         return self.count
@@ -311,10 +280,11 @@ class BpmTaskList:
         return self.bpmTasks
     
     def getPreparedTask( self, idx ):
-        bpmTask : BpmTask = self.getTasks()[idx];
+        bpmTask : BpmTask = self.getTasks()[idx]
         if bpmTask != None:
-            if bpmTask.getSystemID() != "":
-                bpmTask.setFederatedSystem(self.bpmFederatedSystems[bpmTask.getSystemID()])
+            fedSys = self.bpmFederatedSystems.get(bpmTask.getSystemID())
+            if fedSys != None:
+                bpmTask.setFederatedSystem(fedSys)
         return bpmTask
     
     def getPreparedTaskRandom(self):
@@ -333,44 +303,6 @@ class BpmTaskList:
 #==========================================================================
 
 
-# Identity token - address (cp-console)
-def _identityToken(self, baseHost, userName, userPassword):
-    idTk : str = None
-    params : str = "grant_type=password&scope=openid&username="+userName+"&password="+userPassword
-    my_headers = {'Content-Type': 'application/x-www-form-urlencoded;charset=UTF-8'}
-    with self.client.post(url=baseHost+"/idprovider/v1/auth/identitytoken", data=params, headers=my_headers, catch_response=True) as response:
-        if logging.getLogger().isEnabledFor(logging.DEBUG):
-            logging.debug("_identityToken status code: %s", response.status_code)
-        if response.status_code == 200:
-            try:
-                idTk = response.json()["access_token"]                
-            except JSONDecodeError:
-                logging.error("_identityToken error, user %s, response could not be decoded as JSON", userName)
-                response.failure("Response could not be decoded as JSON")
-            except KeyError:
-                logging.error("_identityToken error, user %s, did not contain expected key 'access_token'", userName)
-                response.failure("Response did not contain expected key 'access_token'")
-    return idTk
-
-# Zen token - address (cpd-cp4ba)
-def _zenToken(self, baseHost, userName, iamToken):
-    zenTk : str = None
-    my_headers = {'username': userName, 'iam-token': iamToken }
-    
-    with self.client.get(url=baseHost+"/v1/preauth/validateAuth", headers=my_headers, catch_response=True) as response:
-        if logging.getLogger().isEnabledFor(logging.DEBUG):
-            logging.debug("_cp4baToken status code: %s", response.status_code)
-        if response.status_code == 200:
-            try:
-                zenTk = response.json()["accessToken"]                
-            except JSONDecodeError:
-                logging.error("_cp4baToken error, user %s, response could not be decoded as JSON", userName)
-                response.failure("Response could not be decoded as JSON")
-            except KeyError:
-                logging.error("_cp4baToken error, user %s, did not contain expected key 'accessToken'", userName)
-                response.failure("Response did not contain expected key 'accessToken'")
-    return zenTk
-
 # 20240905 added bpmEnvironment param 
 def _csrfToken(bpmEnvironment : bpmEnv.BpmEnvironment, baseHost, userName, userPassword):
     csrfToken : str = None
@@ -380,7 +312,7 @@ def _csrfToken(bpmEnvironment : bpmEnv.BpmEnvironment, baseHost, userName, userP
     # 20240815 (da verificare con test carico)
     baseUri = bpmEnvironment.getValue(bpmEnvironment.keyBAW_BASE_URI_SERVER)
 
-    response = requests.post(url=baseHost+baseUri+"/ops/system/login", headers=my_headers, data="{}", verify=False, auth=basic)
+    response = requests.post(url=baseHost+baseUri+"/ops/system/login", headers=my_headers, data="{}", verify=False, auth=basic, timeout=bawUtils.HTTP_TIMEOUT)
     #response = requests.post(url=baseHost+"/bas/bpm/system/login", headers=my_headers, data="{}", verify=False, auth=basic)
     
     if logging.getLogger().isEnabledFor(logging.DEBUG):
@@ -389,13 +321,11 @@ def _csrfToken(bpmEnvironment : bpmEnv.BpmEnvironment, baseHost, userName, userP
         try:
             csrfToken = response.json()["csrf_token"]                
         except JSONDecodeError:
-            logging.error("_accessToken error, user %s, response could not be decoded as JSON", userName)
-            response.failure("Response could not be decoded as JSON")
+            logging.error("_csrfToken error, user %s, response could not be decoded as JSON", userName)
         except KeyError:
-            logging.error("_accessToken error, user %s, did not contain expected key 'access_token'", userName)
-            response.failure("Response did not contain expected key 'access_token'")
+            logging.error("_csrfToken error, user %s, did not contain expected key 'csrf_token'", userName)
     else:
-        logging.error("_csrfToken error, status code: %d, messge: %s", response.status_code, response.text)
+        logging.error("_csrfToken error, status code: %d, message: %s", response.status_code, response.text)
     return csrfToken
 
 def preparePropertyItem(item, key):
@@ -408,13 +338,12 @@ def preparePropertyItem(item, key):
     return None
 
 def getUserNumber( userId : str ):
-    # se primo carattere numero errore
-    if (userId[0] >= '0' and userId[0] <= '9') == True:
+    # error if empty or first char is a number
+    if not userId or '0' <= userId[0] <= '9':
         return None
     
-    # se ultimo carattere non numero errore
-    lastChar = userId[len(userId)-1]
-    if (lastChar >= '0' and lastChar <= '9') == False:
+    # error if last char is not a number
+    if not ('0' <= userId[-1] <= '9'):
         return None
     
     matchNumbers = re.search(r'\d+', userId)
@@ -428,24 +357,31 @@ def usersRange( userId: str ):
     if userId != None and userId.find("..") != -1:
         uSegs = userId.split("..")
         if len(uSegs) == 2:
-            rangeOfUsers = { 'min': -1, 'max': -1}
             infoFrom = getUserNumber( uSegs[0] )
             infoTo = getUserNumber( uSegs[1] )
-            if infoFrom["name"] == infoTo["name"]:
-                if infoFrom["number"] <= infoTo["number"]:                
-                    rangeOfUsers = {'infoFrom': infoFrom, 'infoTo': infoTo}
-                else:
-                    logging.error("ERROR: wrong sequence for user number in range definition, error in %s", userId)
-                    sys.exit()
-            else:
+            if infoFrom == None or infoTo == None or infoFrom["name"] != infoTo["name"]:
                 logging.error("ERROR: wrong user names in range definition, error in %s", userId)
                 sys.exit()
-
+            if infoFrom["number"] <= infoTo["number"]:
+                rangeOfUsers = {'infoFrom': infoFrom, 'infoTo': infoTo}
+            else:
+                logging.error("ERROR: wrong sequence for user number in range definition, error in %s", userId)
+                sys.exit()
         else:
             logging.error("ERROR: wrong user range definition, error in %s", userId)
             sys.exit()
-        pass
-    return rangeOfUsers;
+    return rangeOfUsers
+
+def expandUserNames( userId: str ):
+    """
+    Returns the list of user names defined by userId, a single name or a range like 'user1..user10'
+    """
+    rangeOfUsers = usersRange( userId )
+    if rangeOfUsers == None:
+        return [userId]
+    infoFrom = rangeOfUsers["infoFrom"]
+    infoTo = rangeOfUsers["infoTo"]
+    return [infoFrom["name"]+str(num) for num in range(infoFrom["number"], infoTo["number"] + 1)]
 
 def _isBawTraditional( bpmEnvironment : bpmEnv.BpmEnvironment ):
     runTraditional = False
@@ -465,42 +401,56 @@ def _loginZen(bpmEnvironment : bpmEnv.BpmEnvironment, userName = None, userPassw
         userName = bpmEnvironment.getValue(bpmEnv.BpmEnvironment.keyBAW_POWER_USER_NAME)
         userPassword = bpmEnvironment.getValue(bpmEnv.BpmEnvironment.keyBAW_POWER_USER_PASSWORD)
 
-    if iamUrl.endswith('/'):
-        iamUrl = iamUrl[:-1]
-    if hostUrl.endswith('/'):
-        hostUrl = hostUrl[:-1]
-    access_token : str = None
-    token : str = None
-    params : str = "grant_type=password&scope=openid&username="+userName+"&password="+userPassword
+    # form data is url-encoded by requests, safe for passwords with special characters
+    params = {"grant_type": "password", "scope": "openid", "username": userName, "password": userPassword}
     my_headers = {'Content-Type': 'application/x-www-form-urlencoded;charset=UTF-8'}
     urlIdTk=iamUrl+"/idprovider/v1/auth/identitytoken"
 
     if logging.getLogger().isEnabledFor(logging.DEBUG):
         logging.debug("URL Login ZEN: %s", urlIdTk)
 
-    response = requests.post(url=urlIdTk, data=params, headers=my_headers, verify=False)
+    response = requests.post(url=urlIdTk, data=params, headers=my_headers, verify=False, timeout=bawUtils.HTTP_TIMEOUT)
     
     if response.status_code == 200:
         access_token = response.json()["access_token"]
-    if access_token != None:
         my_headers = {'username': userName, 'iam-token': access_token }
-        response = requests.get(url=hostUrl+"/v1/preauth/validateAuth", headers=my_headers, verify=False)
+        response = requests.get(url=hostUrl+"/v1/preauth/validateAuth", headers=my_headers, verify=False, timeout=bawUtils.HTTP_TIMEOUT)
         if response.status_code == 200:
-            token = response.json()["accessToken"]
-            return token
+            return response.json()["accessToken"]
     return None
 
 def _loginTraditional(bpmEnvironment : bpmEnv.BpmEnvironment, userName: str, userPassword: str):
     hostUrl = bawUtils.removeSlash(bpmEnvironment.getValue(bpmEnv.BpmEnvironment.keyBAW_BASE_HOST), False)
     baseUri = bawUtils.removeSlash(bpmEnvironment.getValue(bpmEnv.BpmEnvironment.keyBAW_BASE_URI_SERVER), False)
-    if baseUri == None:
-        baseUri = ""
     my_headers = {'Accept': 'application/json'}    
     fullUrl = hostUrl+baseUri+"/rest/bpm/wle/v1/user/current?includeInternalMemberships=false&includeEditableUserPreferences=false&parts=none"
-    response = requests.get(url=fullUrl, headers=my_headers, verify=False, auth = HTTPBasicAuth(userName, userPassword) )
+    response = requests.get(url=fullUrl, headers=my_headers, verify=False, auth = HTTPBasicAuth(userName, userPassword), timeout=bawUtils.HTTP_TIMEOUT)
     if response.status_code == 200:
         return response.cookies
-    else:
-        logging.error("_loginTraditional", response.status_code, response.text)
-        
+    logging.error("_loginTraditional error, status code: %d, message: %s", response.status_code, response.text)
     return None
+
+def loginPowerUser(bpmEnvironment : bpmEnv.BpmEnvironment):
+    """
+    Login with the configured power user.
+
+    Returns:
+    tuple (loggedIn, authorizationBearerToken, cookieTraditional, headers)
+    where headers are the REST headers (with 'Authorization') to be used by the caller
+    """
+    userName = bpmEnvironment.getValue(bpmEnv.BpmEnvironment.keyBAW_POWER_USER_NAME)
+    userPassword = bpmEnvironment.getValue(bpmEnv.BpmEnvironment.keyBAW_POWER_USER_PASSWORD)
+    headers = {'Content-Type': 'application/json', 'Accept': 'application/json'}
+    authorizationBearerToken = None
+    cookieTraditional = None
+    if _isBawTraditional(bpmEnvironment):
+        cookieTraditional = _loginTraditional(bpmEnvironment, userName, userPassword)
+        loggedIn = cookieTraditional != None
+        if loggedIn:
+            headers['Authorization'] = bawUtils._basicAuthHeader(userName, userPassword)
+    else:
+        authorizationBearerToken = _loginZen(bpmEnvironment, userName, userPassword)
+        loggedIn = authorizationBearerToken != None
+        if loggedIn:
+            headers['Authorization'] = 'Bearer '+authorizationBearerToken
+    return loggedIn, authorizationBearerToken, cookieTraditional, headers

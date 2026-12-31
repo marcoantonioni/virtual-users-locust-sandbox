@@ -14,7 +14,7 @@ THE SOFTWARE IS PROVIDED “AS IS”, WITHOUT WARRANTY OF ANY KIND, EXPRESS OR I
 from bawsys import bawEnvironment as bpmEnv
 from bawsys import bawSystem as bawSys
 import requests
-from base64 import b64encode
+from urllib.parse import quote
 from bawsys import bawUtils as bawUtils 
 
 requests.packages.urllib3.disable_warnings() 
@@ -23,29 +23,8 @@ requests.packages.urllib3.disable_warnings()
 class BpmProcessBulkOpsManager:
 
     def __init__(self, bpmEnvironment : bpmEnv.BpmEnvironment):
-        self.loggedIn = False
-        self.authorizationBearerToken : str = None
-        self.cookieTraditional = None
         self.bpmEnvironment = bpmEnvironment
-        self._headers = {'Content-Type': 'application/json', 'Accept': 'application/json'}
-
-        userName = bpmEnvironment.getValue(bpmEnv.BpmEnvironment.keyBAW_POWER_USER_NAME)
-        userPassword = bpmEnvironment.getValue(bpmEnv.BpmEnvironment.keyBAW_POWER_USER_PASSWORD)
-        runningTraditional = bawSys._isBawTraditional(bpmEnvironment)
-        if runningTraditional == True:
-            self.cookieTraditional = bawSys._loginTraditional(self.bpmEnvironment, userName, userPassword)
-            if self.cookieTraditional != None:
-                self.loggedIn = True
-        else:
-            self.authorizationBearerToken = bawSys._loginZen(self.bpmEnvironment, userName, userPassword)
-            if self.authorizationBearerToken != None:
-                self.loggedIn = True
-
-        if self.loggedIn == True:
-            if runningTraditional == False:
-                self._headers['Authorization'] = 'Bearer '+self.authorizationBearerToken
-            else:
-                self._headers['Authorization'] = bawUtils._basicAuthHeader(userName, userPassword)
+        self.loggedIn, self.authorizationBearerToken, self.cookieTraditional, self._headers = bawSys.loginPowerUser(bpmEnvironment)
 
     def terminateInstances(self):
         if self.loggedIn == True:
@@ -64,29 +43,25 @@ class BpmProcessBulkOpsManager:
 
     def _workOnInstances(self, bpmEnvironment : bpmEnv.BpmEnvironment, action : str):
         hostUrl : str = bawUtils.removeSlash(bpmEnvironment.getValue(bpmEnv.BpmEnvironment.keyBAW_BASE_HOST), False)
-        appProcessName = bpmEnvironment.getValue(bpmEnv.BpmEnvironment.keyBAW_PROCESS_APPLICATION_NAME)
         appProcessAcronym = bpmEnvironment.getValue(bpmEnv.BpmEnvironment.keyBAW_PROCESS_APPLICATION_ACRONYM)
         baseUri = bawUtils.removeSlash(bpmEnvironment.getValue(bpmEnv.BpmEnvironment.keyBAW_BASE_URI_SERVER), False)
 
-        part1="action="+action+"&searchFilterScope=Both&projectFilter="+appProcessAcronym
+        part1="action="+action+"&searchFilterScope=Both&projectFilter="+quote(appProcessAcronym, safe="")
         if action == "terminate":
             part2="&statusFilter=Active%2CFailed%2CSuspended"
         else:
             part2="&statusFilter=Completed%2CTerminated"
         queryParts = part1+part2
 
-        if baseUri == None:
-            baseUri = ""
         uriBaseRest = baseUri+"/rest/bpm/wle/v1"
 
         urlStartInstance = hostUrl+uriBaseRest+"/process/bulkWithFilters?"+queryParts
 
-        response = requests.put(url=urlStartInstance, headers=self._headers, verify=False)
+        response = requests.put(url=urlStartInstance, headers=self._headers, verify=False, timeout=bawUtils.HTTP_TIMEOUT)
         if response.status_code == 200:
             jsObj = response.json()
-            status = jsObj["status"]
-            if status == "200":
-                data = response.json()["data"]
+            if jsObj["status"] == "200":
+                data = jsObj["data"]
                 print("Instances elaborated", data["succeeded"])
                 print("Instances failed", data["failed"])
                 print("")

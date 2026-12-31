@@ -14,12 +14,12 @@ THE SOFTWARE IS PROVIDED “AS IS”, WITHOUT WARRANTY OF ANY KIND, EXPRESS OR I
 
 import logging
 from jproperties import Properties
-from bawsys import bawUtils as bawUtils 
 
 
 class BpmEnvironment:
     configFullPathName : str = None
     configValues : Properties = None
+    _values : dict = {}
 
     keyBAW_DEPLOYMENT_MODE : str = "BAW_DEPLOYMENT_MODE"
     valBAW_DEPLOYMENT_MODE_TRADITIONAL : str = "TRADITIONAL"
@@ -100,24 +100,22 @@ class BpmEnvironment:
         self.configValues = Properties()
         with open(self.configFullPathName, 'rb') as rRrops:
             self.configValues.load(rRrops)
+        # sanitize (quotes removed) once, getValue is on the hot path of every virtual user action
+        self._values = {}
+        for k in self.configValues.keys():
+            cfgVal = self.configValues.get(k)
+            if cfgVal != None:
+                self._values[k] = cfgVal.data.replace('"', '').replace("'", '')
 
     def getValue(self, key):
-        data : str = None
-        cfgVal = self.configValues.get(key)
-        if cfgVal != None:
-            data = cfgVal.data
-            if data.find('"') != -1:
-                data = data.replace('"', '')
-            if data.find("'") != -1:
-                data = data.replace("'", '')
-                
-        return data
+        return self._values.get(key)
 
     def dumpValues(self):
         logging.info("*** BAW ENVIRONMENT ***")
         for k in self.configValues.keys():
             cfgVal = self.configValues.get(k)
             if cfgVal != None:
-                logging.info("%s=%s", k, cfgVal.data)
+                # never log secrets
+                value = "********" if "PASSWORD" in k.upper() else cfgVal.data
+                logging.info("%s=%s", k, value)
         logging.info("***********************")
-

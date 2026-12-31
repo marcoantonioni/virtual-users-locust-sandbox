@@ -37,7 +37,7 @@ import random, json
 #=============================
 
 def isMatchingTaskSubject(taskSubjectText, subjectFromUserDictionary):
-    return taskSubjectText.find(subjectFromUserDictionary) != -1
+    return subjectFromUserDictionary in taskSubjectText
 
 #=============================
 # the function 'buildPayloadForSubject' must be present in any payload manager
@@ -67,7 +67,7 @@ def buildPayloadForSubject(text: str , preExistPayload: dict = None, unitTestCre
     UT_SCENARIO_3 : int = 2
 
     #-------------------------------------------------
-    if text.find('Start-VUSUnitTestExample1') != -1:
+    if 'Start-VUSUnitTestExample1' in text:
 
         if __log:
             logging.info("unitTestCreateIndex [%d]", unitTestCreateIndex)
@@ -92,7 +92,7 @@ def buildPayloadForSubject(text: str , preExistPayload: dict = None, unitTestCre
         retObject["jsonObject"] = {"inputData": d}
 
     #-------------------------------------------------
-    if text.find('Unit Test Evaluator') != -1:
+    if 'Unit Test Evaluator' in text:
 
         if preExistPayload != None:
             if __log:
@@ -135,7 +135,7 @@ def buildPayloadForSubject(text: str , preExistPayload: dict = None, unitTestCre
             raise Exception("Scenario error")
 
     #-------------------------------------------------
-    if text.find('Unit Test Approver') != -1:
+    if 'Unit Test Approver' in text:
 
         if preExistPayload != None:
             if __log:

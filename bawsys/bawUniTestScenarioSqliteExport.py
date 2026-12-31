@@ -12,6 +12,7 @@ THE SOFTWARE IS PROVIDED “AS IS”, WITHOUT WARRANTY OF ANY KIND, EXPRESS OR I
 """
 
 import logging, os, json, sqlite3
+from contextlib import closing
 
 class TestScenarioSqliteExporter:
 
@@ -50,75 +51,67 @@ class TestScenarioSqliteExporter:
 
     def __init__(self, dbName : str):
         self.dbName = dbName
-        
+
+    def _logError(self, where: str, exception: BaseException):
+        logging.warning(f"Exception Name: {type(exception).__name__}")
+        logging.warning(f"Exception Desc: {exception}")
+        logging.error(f"ERROR TestScenarioSqliteExporter, {where}")
+
     def createDbAndSchema(self):
         try:
-            isNew = not os.path.exists(self.dbName)
-            if not isNew:
+            if os.path.exists(self.dbName):
                 os.remove(self.dbName)
-            conn = sqlite3.connect(self.dbName)
-            cursor = conn.cursor()
-            cursor.execute(self.stmtCreateTableProcessInstances)
-            cursor.execute(self.stmtCreateTableUnitTestScenario)
-            conn.commit()
-            conn.close()
-        except BaseException as exception:
-            logging.warning(f"Exception Name: {type(exception).__name__}")
-            logging.warning(f"Exception Desc: {exception}")
-            logging.error("ERROR TestScenarioSqliteExporter, createDbAndSchema")
+            with closing(sqlite3.connect(self.dbName)) as conn:
+                with conn:
+                    conn.execute(self.stmtCreateTableProcessInstances)
+                    conn.execute(self.stmtCreateTableUnitTestScenario)
+        except Exception as exception:
+            self._logError("createDbAndSchema", exception)
 
     def setScenarioInfos(self, startedAt: str, endedAt: str, numInstances: int, timeLimitExceeded: int, assertManager: str):
         try:
-            conn = sqlite3.connect(self.dbName)
-            cursor = conn.cursor()
-            count = cursor.execute(self.stmtInsertInfos, (startedAt, endedAt, numInstances, timeLimitExceeded, assertManager))
-            conn.commit()
-            conn.close()
-        except BaseException as exception:
-            logging.warning(f"Exception Name: {type(exception).__name__}")
-            logging.warning(f"Exception Desc: {exception}")
-            logging.error("ERROR TestScenarioSqliteExporter, setScenarioInfos")
+            with closing(sqlite3.connect(self.dbName)) as conn:
+                with conn:
+                    conn.execute(self.stmtInsertInfos, (startedAt, endedAt, numInstances, timeLimitExceeded, assertManager))
+        except Exception as exception:
+            self._logError("setScenarioInfos", exception)
 
+    def _insertRecords(self, records):
+        """records: list of (pid, jsonData) tuples, inserted with a single connection and commit"""
+        with closing(sqlite3.connect(self.dbName)) as conn:
+            with conn:
+                conn.executemany(self.stmtInsertObject, records)
 
     def addRecord(self, jsObj):
-        if type(jsObj) == dict:
+        if isinstance(jsObj, dict):
             try:
-                pid = jsObj['processId']
-                data = json.dumps(jsObj)
-                conn = sqlite3.connect(self.dbName)
-                cursor = conn.cursor()
-                count = cursor.execute(self.stmtInsertObject, (pid, data))
-                conn.commit()
-                conn.close()
-            except BaseException as exception:
-                logging.warning(f"Exception Name: {type(exception).__name__}")
-                logging.warning(f"Exception Desc: {exception}")
-                logging.error("ERROR TestScenarioSqliteExporter, addRecord")
+                self._insertRecords([(jsObj['processId'], json.dumps(jsObj))])
+            except Exception as exception:
+                self._logError("addRecord", exception)
         else:
-                logging.error("ERROR TestScenarioSqliteExporter, addRecord, not a json object")
+            logging.error("ERROR TestScenarioSqliteExporter, addRecord, not a json object")
 
     def addScenario(self, listOfObjs):
+        records = []
         for item in listOfObjs:
-            instance = {}
-            instance["processName"] = item.bpdName
-            instance["processId"] = item.piid 
-            instance["state"] = item.executionState
-            instance["variables"] = item.variables
-            self.addRecord(instance)
+            instance = {
+                "processName": item.bpdName,
+                "processId": item.piid,
+                "state": item.executionState,
+                "variables": item.variables
+            }
+            records.append((instance["processId"], json.dumps(instance)))
+        try:
+            self._insertRecords(records)
+        except Exception as exception:
+            self._logError("addScenario", exception)
 
     def queryAll(self):
         instances = []
         try:
-            conn = sqlite3.connect(self.dbName)
-            cursor = conn.cursor()
-            cursor.execute(self.stmtQueryAllObjects)
-            records = cursor.fetchall()
-            row : tuple = None
-            for row in records:
-                instances.append(json.loads(row[1]))
-            conn.close()
-        except BaseException as exception:
-            logging.warning(f"Exception Name: {type(exception).__name__}")
-            logging.warning(f"Exception Desc: {exception}")
-            logging.error("ERROR TestScenarioSqliteExporter, queryAll")
+            with closing(sqlite3.connect(self.dbName)) as conn:
+                for row in conn.execute(self.stmtQueryAllObjects):
+                    instances.append(json.loads(row[1]))
+        except Exception as exception:
+            self._logError("queryAll", exception)
         return instances

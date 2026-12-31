@@ -14,7 +14,7 @@ THE SOFTWARE IS PROVIDED “AS IS”, WITHOUT WARRANTY OF ANY KIND, EXPRESS OR I
 #=============================
 # import section, add what you need
 #=============================
-import random, json
+import random
 
 #=============================
 # the function 'isMatchingTaskSubject' must be present in any payload manager
@@ -49,7 +49,7 @@ def buildPayloadForSubject(text: str , preExistPayload: dict = None, unitTestCre
     task key: 'Evaluate Loan Request Data'
     task key: 'Validate Loan Request Data'
     """
-    if text.find('Start-VUSLoanRequest') != -1:
+    if 'Start-VUSLoanRequest' in text:
         rndVal : int = random.randint(0, 100) + 1        
         retObject["jsonObject"] = {
             'loanRequest': {
@@ -68,12 +68,8 @@ def buildPayloadForSubject(text: str , preExistPayload: dict = None, unitTestCre
         ttMax = 2
         retObject["thinkTime"] = random.randrange(ttMin, ttMax, 1)
 
-    if text.find('Evaluate Loan Request Data') != -1:
-        if preExistPayload != None:
-            loanRequest = preExistPayload["loanRequest"]
-            installmentAmount = preExistPayload["installmentAmount"]
-            requestorMonthlyNetIncome = preExistPayload["requestorMonthlyNetIncome"]
-            riskLevel = preExistPayload["riskLevel"]
+    if 'Evaluate Loan Request Data' in text:
+        # preExistPayload (loanRequest, installmentAmount, requestorMonthlyNetIncome, riskLevel) is available here if needed
 
             # print(json.dumps(loanRequest, indent=2))
             # print("installmentAmount", installmentAmount)
@@ -89,12 +85,8 @@ def buildPayloadForSubject(text: str , preExistPayload: dict = None, unitTestCre
         ttMax = 20
         retObject["thinkTime"] = random.randrange(ttMin, ttMax, 1)
 
-    if text.find('Validate Loan Request Data') != -1:
-        if preExistPayload != None:
-            loanRequest = preExistPayload["loanRequest"]
-            installmentAmount = preExistPayload["installmentAmount"]
-            requestorMonthlyNetIncome = preExistPayload["requestorMonthlyNetIncome"]
-            riskLevel = preExistPayload["riskLevel"]
+    if 'Validate Loan Request Data' in text:
+        # preExistPayload (loanRequest, installmentAmount, requestorMonthlyNetIncome, riskLevel) is available here if needed
             
             # print(json.dumps(loanRequest, indent=2))
             # print("installmentAmount", installmentAmount)
@@ -116,15 +108,15 @@ def buildPayloadForSubject(text: str , preExistPayload: dict = None, unitTestCre
     task key: 'Compile Request [CCTR]'
     task key: 'Authorize Request [CCTR]'
     """
-    if text.find('Start-VUSClaimCompleteTwoRoles') != -1:
+    if 'Start-VUSClaimCompleteTwoRoles' in text:
         rndVal : int = random.randint(0, 100) + 1
         retObject["jsonObject"] = {'inputData': {'requestId': 'req'+str(rndVal), 'newCounter': rndVal}}
 
-    if text.find('Compile Data [CCTR]') != -1:
+    if 'Compile Data [CCTR]' in text:
         rndVal : int = random.randint(0, 100) + 1
         retObject["jsonObject"] = {'inputData': {'requestId': 'reqCompiled', 'newCounter': rndVal}}
 
-    if text.find('Validate Data [CCTR]') != -1:
+    if 'Validate Data [CCTR]' in text:
         rndVal : int = random.randint(50, 150) + 1
 
         if preExistPayload != None:
@@ -144,15 +136,15 @@ def buildPayloadForSubject(text: str , preExistPayload: dict = None, unitTestCre
     task key: 'Compile Request [CCA]'
     task key: 'Authorize Request [CCA]'
     """
-    if text.find('Start-VUSClaimCompleteAuthorize') != -1:
+    if 'Start-VUSClaimCompleteAuthorize' in text:
         rndVal : int = random.randint(0, 100) + 1
         retObject["jsonObject"] = {'inputData': {'requestId': 'req'+str(rndVal), 'newCounter': rndVal}}
 
-    if text.find('Compile Data [CCA]') != -1:
+    if 'Compile Data [CCA]' in text:
         rndVal : int = random.randint(0, 100) + 1
         retObject["jsonObject"] = {'inputData': {'requestId': 'reqCompiled', 'newCounter': rndVal}}
 
-    if text.find('Validate Data [CCA]') != -1:
+    if 'Validate Data [CCA]' in text:
         authorize = False
         review = False
 

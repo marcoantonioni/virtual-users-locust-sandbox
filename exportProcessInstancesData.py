@@ -15,14 +15,13 @@ import bawsys.bawCommandLineManager as clpm
 import bawsys.bawProcessInstanceManager as bawPIM
 from bawsys import bawEnvironment as bawEnv
 from bawsys import bawUtils as bawUtilities
-import sys, logging, json
+import sys, logging
 
 #----------------------------------
 
 
 def exportProcessInstancesData(argv):
     ok = False
-    terminate = False
     if argv != None:
         bpmEnvironment : bawEnv.BpmEnvironment = bawEnv.BpmEnvironment()
         cmdLineMgr = clpm.CommandLineParamsManager()
@@ -40,7 +39,7 @@ def exportProcessInstancesData(argv):
             bpmEnvironment.dumpValues()
 
             pim = bawPIM.BpmProcessInstanceManager()
-            listOfInstances = pim.exportProcessInstancesData(bpmEnvironment, _bpdName, _status, _dateFrom, _dateTo)
+            listOfInstances = pim.exportProcessInstancesData(bpmEnvironment, _bpdName, _status, _dateFrom, _dateTo) or []
             bawUtilities._writeOutScenarioInstances(listOfInstances, _fullPathNameOutput, "", "", len(listOfInstances), 0 , "")
             
     if ok == False:

@@ -24,7 +24,7 @@ import random
 #=============================
 
 def isMatchingTaskSubject(taskSubjectText, subjectFromUserDictionary):
-    return taskSubjectText.find(subjectFromUserDictionary) != -1
+    return subjectFromUserDictionary in taskSubjectText
 
 #=============================
 # the function 'buildPayloadForSubject' must be present in any payload manager
@@ -45,15 +45,15 @@ def buildPayloadForSubject(text: str , preExistPayload: dict = None, unitTestCre
     task key: 'Compile Request [CCTR]'
     task key: 'Authorize Request [CCTR]'
     """
-    if text.find('Start-VUSClaimCompleteTwoRoles') != -1:
+    if 'Start-VUSClaimCompleteTwoRoles' in text:
         rndVal : int = random.randint(0, 100) + 1
         retObject["jsonObject"] = {'inputData': {'requestId': 'req'+str(rndVal), 'newCounter': rndVal}}
 
-    if text.find('Compile Data [CCTR]') != -1:
+    if 'Compile Data [CCTR]' in text:
         rndVal : int = random.randint(0, 100) + 1
         retObject["jsonObject"] = {'inputData': {'requestId': 'reqCompiled', 'newCounter': rndVal}}
 
-    if text.find('Validate Data [CCTR]') != -1:
+    if 'Validate Data [CCTR]' in text:
         rndVal : int = random.randint(50, 150) + 1
 
         if preExistPayload != None:
@@ -73,15 +73,15 @@ def buildPayloadForSubject(text: str , preExistPayload: dict = None, unitTestCre
     task key: 'Compile Request [CCA]'
     task key: 'Authorize Request [CCA]'
     """
-    if text.find('Start-VUSClaimCompleteAuthorize') != -1:
+    if 'Start-VUSClaimCompleteAuthorize' in text:
         rndVal : int = random.randint(0, 100) + 1
         retObject["jsonObject"] = {'inputData': {'requestId': 'req'+str(rndVal), 'newCounter': rndVal}}
 
-    if text.find('Compile Data [CCA]') != -1:
+    if 'Compile Data [CCA]' in text:
         rndVal : int = random.randint(0, 100) + 1
         retObject["jsonObject"] = {'inputData': {'requestId': 'reqCompiled', 'newCounter': rndVal}}
 
-    if text.find('Validate Data [CCA]') != -1:
+    if 'Validate Data [CCA]' in text:
         authorize = False
         review = False
 

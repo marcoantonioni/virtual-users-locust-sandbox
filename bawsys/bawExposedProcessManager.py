@@ -11,19 +11,19 @@ The above copyright notice and this permission notice shall be included in all c
 THE SOFTWARE IS PROVIDED “AS IS”, WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 """
 
-import requests, json, logging, random, sys
+import requests, logging, random
 import bawsys.bawEnvironment as bpmEnv
 import bawsys.bawSystem as bpmSys
 import bawsys.bawUtils as bawUtils
-from json import JSONDecodeError
 
 requests.packages.urllib3.disable_warnings() 
 
 class BpmExposedProcessManager:
-    exposedProcesses = dict()
 
     def __init__(self):
         self.exposedProcesses = dict()
+        # (userName, process key) of the processes already verified as startable by the user
+        self.exposedForUserCache = set()
         self.appName = None
         self.appAcronym = None
         self.appId = None
@@ -42,18 +42,10 @@ class BpmExposedProcessManager:
         self.exposedProcesses.pop(key)
 
     def getProcessInfos(self, key: str):
-        processInfo = None
-        try:
-          processInfo = self.exposedProcesses[key]
-        except:
-          pass
-        return processInfo
+        return self.exposedProcesses.get(key)
 
     def getKeys(self):
-        keysList = []
-        for key in self.exposedProcesses:
-            keysList.append(key)
-        return keysList
+        return list(self.exposedProcesses)
     
     def getAppName(self):
         return self.appName
@@ -98,9 +90,7 @@ class BpmExposedProcessManager:
             token = bpmSys._loginZen(bpmEnvironment, userName, userPassword)
         if token != None:
             # 20240818
-            federatedDeployment = False
-            if bpmEnvironment.getValue(bpmEnv.BpmEnvironment.keyBAW_DEPLOYMENT_MODE) == bpmEnvironment.getValue(bpmEnv.BpmEnvironment.valBAW_DEPLOYMENT_MODE_PAK_FEDERATED):
-                federatedDeployment = True
+            federatedDeployment = bpmEnvironment.getValue(bpmEnv.BpmEnvironment.keyBAW_DEPLOYMENT_MODE) == bpmEnv.BpmEnvironment.valBAW_DEPLOYMENT_MODE_PAK_FEDERATED
 
             response = None
             baseUri = bawUtils.removeSlash(bpmEnvironment.getValue(bpmEnv.BpmEnvironment.keyBAW_BASE_URI_SERVER), False)
@@ -116,10 +106,10 @@ class BpmExposedProcessManager:
             my_headers = None
             if bpmSys._isBawTraditional(bpmEnvironment):
                 my_headers = {'Content-Type': 'application/json', 'Accept': 'application/json'}
-                response = requests.get(url=urlExposed, headers=my_headers, cookies=token, verify=False)
+                response = requests.get(url=urlExposed, headers=my_headers, cookies=token, verify=False, timeout=bawUtils.HTTP_TIMEOUT)
             else:
                 my_headers = {'Content-Type': 'application/json', 'Accept': 'application/json', 'Authorization': 'Bearer '+token }
-                response = requests.get(url=urlExposed, headers=my_headers, verify=False)
+                response = requests.get(url=urlExposed, headers=my_headers, verify=False, timeout=bawUtils.HTTP_TIMEOUT)
             if response.status_code == 200:
                 if federatedDeployment == True:
                     data = response.json()
@@ -136,7 +126,9 @@ class BpmExposedProcessManager:
                 appSnapshotName = bpmEnvironment.getValue(bpmEnv.BpmEnvironment.keyBAW_PROCESS_APPLICATION_SNAPSHOT_NAME)
                 strUseTip = bpmEnvironment.getValue(bpmEnv.BpmEnvironment.keyBAW_PROCESS_APPLICATION_SNAPSHOT_USE_TIP)
                 processNames = bpmEnvironment.getValue(bpmEnv.BpmEnvironment.keyBAW_PROCESS_NAMES)
-                self.appProcessNames = processNames.split(",")
+                if not processNames:
+                    logging.error("Error, BAW_PROCESS_NAMES is not configured, no process can be selected.")
+                self.appProcessNames = processNames.split(",") if processNames else []
                 useTip = False
                 if strUseTip != None:
                     if strUseTip.lower() == "true":
@@ -196,28 +188,28 @@ class BpmExposedProcessManager:
                 js = {}
                 try:
                     js = response.json()
-                except:
+                except Exception:
                     logging.error("%s status code: %s, empty/not-valid json content", contextName, response.status_code)
-                if logging.getLogger().isEnabledFor(logging.DEBUG):
-                    logging.debug("%s status code: %s", contextName, response.status_code)
+                logging.debug("%s status code: %s", contextName, response.status_code)
                 if response.status_code >= 300:
                     try:
-                        data = js["Data"]
-                        bpmErrorMessage = data["errorMessage"]
+                        bpmErrorMessage = js["Data"]["errorMessage"]
                         logging.error("%s error, message [%s]", contextName, bpmErrorMessage)
-                    except JSONDecodeError:
-                        logging.error("%s error, response could not be decoded as JSON", contextName)
-                        self.response.failure("Response could not be decoded as JSON")
-                    except KeyError:
+                    except (KeyError, TypeError):
                         logging.error("%s error, response did not contain expected key 'Data', 'errorMessage'", contextName)
-                        self.response.failure("Response did not contain expected key 'Data', 'errorMessage'")
         else:
             logging.error("Login failed for user [%s], terminating...", userName)
-            environment.runner.quit()
+            if environment != None:
+                environment.runner.quit()
             
         return token
     
     def loadExposedItemsForUser(self, bpmEnvironment : bpmEnv.BpmEnvironment, processInfo: bpmSys.BpmExposedProcessInfo, user):
+        # the exposed items are downloaded only once for each user and process
+        cacheKey = (user.userCreds.getName(), processInfo.getKey())
+        if cacheKey in self.exposedForUserCache:
+            return True
+
         forMe = False
         response = None
         hostUrl = bawUtils.removeSlash(bpmEnvironment.getValue(bpmEnv.BpmEnvironment.keyBAW_BASE_HOST), False)
@@ -227,47 +219,22 @@ class BpmExposedProcessManager:
         my_headers = None
         if bpmSys._isBawTraditional(bpmEnvironment):
             my_headers = {'Content-Type': 'application/json', 'Accept': 'application/json'}
-            response = requests.get(url=urlExposed, headers=my_headers, cookies=user.cookieTraditional, verify=False)
+            response = requests.get(url=urlExposed, headers=my_headers, cookies=user.cookieTraditional, verify=False, timeout=bawUtils.HTTP_TIMEOUT)
         else:
             my_headers = {'Content-Type': 'application/json', 'Accept': 'application/json', 'Authorization': 'Bearer '+user.authorizationBearerToken }
-            response = requests.get(url=urlExposed, headers=my_headers, verify=False)
+            response = requests.get(url=urlExposed, headers=my_headers, verify=False, timeout=bawUtils.HTTP_TIMEOUT)
         
         if response.status_code == 200:
             data = response.json()["data"]
-            
-            # print(json.dumps(data, indent=2))
-            
             exposedItemsList = data["exposedItemsList"]
             if exposedItemsList != None:
 
                 for expItem in exposedItemsList:
 
                     # type: process, ???
-
-                    # print("expItem", json.dumps(expItem,indent=2))
-
-                    snapName = ""
-                    appName = ""
-                    snapName = ""
-                    acrName = ""
-                    try:
-                        acrName = expItem["processAppAcronym"]
-                        if acrName == None:
-                            acrName = ""
-                    except:
-                        pass
-                    try:
-                        appName = expItem["processAppName"]
-                        if appName == None:
-                            appName = ""
-                    except:
-                        pass
-                    try:
-                        snapName = expItem["snapshotName"]
-                        if snapName == None:
-                            snapName = ""
-                    except:
-                        pass
+                    acrName = expItem.get("processAppAcronym") or ""
+                    appName = expItem.get("processAppName") or ""
+                    snapName = expItem.get("snapshotName") or ""
                     procName = expItem["display"]
                     tipItem = expItem["tip"]
 
@@ -281,4 +248,6 @@ class BpmExposedProcessManager:
         else:
             print(response.status_code, response.text)
 
+        if forMe:
+            self.exposedForUserCache.add(cacheKey)
         return forMe 

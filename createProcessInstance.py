@@ -11,13 +11,11 @@ The above copyright notice and this permission notice shall be included in all c
 THE SOFTWARE IS PROVIDED “AS IS”, WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 """
 
-import logging, sys, json, random, time
+import logging, sys
 from bawsys import bawEnvironment as bpmEnv
 import bawsys.bawCommandLineManager as clpm
 import bawsys.bawExposedProcessManager as bpmExpProcs
-from bawsys import bawSystem as bawSys
 import bawsys.bawProcessInstanceManager as bpmPIM
-from base64 import b64encode
 from bawsys import bawUtils as bawUtils 
 
 bpmExposedProcessManager : bpmExpProcs.BpmExposedProcessManager = bpmExpProcs.BpmExposedProcessManager()
@@ -34,7 +32,6 @@ def createProcessInstances(argv):
     None
     """    
     ok = False
-    terminate = False
     if argv != None:
         bpmEnvironment : bpmEnv.BpmEnvironment = bpmEnv.BpmEnvironment()
         cmdLineMgr = clpm.CommandLineParamsManager()

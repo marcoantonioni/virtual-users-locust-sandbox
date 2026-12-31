@@ -11,7 +11,8 @@ The above copyright notice and this permission notice shall be included in all c
 THE SOFTWARE IS PROVIDED “AS IS”, WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 """
 
-import logging,sys,csv,random
+import logging, csv, random
+from collections import deque
 import bawsys.bawEnvironment as bpmEnv
 import bawsys.bawSystem as bawSys
 
@@ -39,7 +40,7 @@ class CredentialsManager:
 
     def __init__(self):
         self.userStrategyTwins = False        
-        self.user_credentials = []
+        self.user_credentials = deque()
 
     def setupCredentials(self, fullPathName, bpmEnvironment : bpmEnv.BpmEnvironment ):
         temp_user_credentials = []        
@@ -65,52 +66,18 @@ class CredentialsManager:
                 if userEmail == None:
                     userEmail = ""
 
-                usersList = []
-                rangeOfUsers = bawSys.usersRange( userName )
-                if rangeOfUsers != None:
-                    userFrom = rangeOfUsers["infoFrom"]
-                    userTo = rangeOfUsers["infoTo"]
-                    idxFrom = userFrom["number"]
-                    idxTo = userTo["number"]
-                    namePrefix = userFrom["name"]
-                    totUsers = (idxTo - idxFrom) + 1
-                    i = 0
-                    while idxFrom <= idxTo:
-                        usersList.append(namePrefix+str(idxFrom))
-                        idxFrom += 1                    
-                else:
-                    usersList.append(userName)
-
-
-                for usr in usersList:
+                for usr in bawSys.expandUserNames( userName ):
                     temp_user_credentials.append(UserCredentials(usr, userPassword, userEmail))
-                    logging.debug('User %s, password %s, email %s', usr, userPassword, userEmail)
+                    # password is never logged
+                    logging.debug('User %s, email %s', usr, userEmail)
         
-        orderMode = 0
+        # FIFO keeps the file order, LIFO reverses it, RANDOM shuffles it
         userOrderMode = bpmEnvironment.getValue(bpmEnvironment.keyBAW_USER_ORDER_MODE)
-        if userOrderMode != None:
-            if userOrderMode == bpmEnvironment.valBAW_USER_ORDER_MODE_SORTED_FIFO:
-                orderMode = 0
-            if userOrderMode == bpmEnvironment.valBAW_USER_ORDER_MODE_SORTED_LIFO:
-                orderMode = 1
-            if userOrderMode == bpmEnvironment.valBAW_USER_ORDER_MODE_SORTED_RANDOM:
-                orderMode = 2
-
-        hasItems = True
-        while hasItems:
-            numUsers = len(temp_user_credentials)
-            idx = 0
-            if numUsers > 0:
-                if orderMode == 0:
-                    idx = 0
-                if orderMode == 1:
-                    idx = numUsers - 1
-                if orderMode == 2:
-                    idx = random.randint(0, numUsers - 1)
-            else:
-                hasItems = False
-            if hasItems == True:
-                self.user_credentials.append( temp_user_credentials.pop(idx) )
+        if userOrderMode == bpmEnvironment.valBAW_USER_ORDER_MODE_SORTED_LIFO:
+            temp_user_credentials.reverse()
+        elif userOrderMode == bpmEnvironment.valBAW_USER_ORDER_MODE_SORTED_RANDOM:
+            random.shuffle(temp_user_credentials)
+        self.user_credentials.extend(temp_user_credentials)
 
         logging.debug("Loaded [%d] users, using strategy [%s]", len(self.user_credentials), self.userStrategy)
         
@@ -120,7 +87,7 @@ class CredentialsManager:
         if len(self.user_credentials) > 0:
             userCreds = self.user_credentials.pop()
             if self.userStrategyTwins == True:
-                self.user_credentials.insert(0, userCreds)
+                self.user_credentials.appendleft(userCreds)
         else:
             logging.debug("Warning, no more user credential available")
         return userCreds

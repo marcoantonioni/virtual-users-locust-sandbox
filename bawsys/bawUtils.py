@@ -11,10 +11,13 @@ The above copyright notice and this permission notice shall be included in all c
 THE SOFTWARE IS PROVIDED “AS IS”, WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 """
 
-import time, random, json, sys, importlib
+
+import time, random, json, sys, os, importlib.util
 from base64 import b64encode
-from contextlib import redirect_stdout
 from datetime import datetime
+
+# timeout (seconds) applied to every outgoing 'requests' call
+HTTP_TIMEOUT = 60
 
 def _getDateTimeISO8601(dateTime = None):
     if dateTime == None:
@@ -22,23 +25,14 @@ def _getDateTimeISO8601(dateTime = None):
     return dateTime.strftime("%Y-%m-%dT%H:%M:%SZ")
 
 def _getAttributeNamesFromDictionary(varDict):
-    listOfVarNames = []
-    varNames : dict = varDict.keys()
-    for attrName in varDict.keys():
-        listOfVarNames.append(attrName)
-    return listOfVarNames
+    return list(varDict)
 
 def _cleanVarData(varDict):
-    listOfVarNames = _getAttributeNamesFromDictionary(varDict)
-    for vn in listOfVarNames:
+    for vn in _getAttributeNamesFromDictionary(varDict):
         vnObj = varDict[vn]
-        if vnObj != None:
-            if type(vnObj) == dict:
-                _cleanVarData(vnObj)
-                try:
-                    del vnObj["@metadata"]
-                except KeyError:
-                    pass
+        if type(vnObj) == dict:
+            _cleanVarData(vnObj)
+            vnObj.pop("@metadata", None)
     return varDict
 
 def _extractPayloadOptionalThinkTime(payloadInfos: dict, user, wait: bool):
@@ -58,80 +52,47 @@ def _basicAuthHeader(username, password):
 
 def _writeOutScenarioInstances(listOfInstances, _fullPathNameOutput, startedAtISO, endedAtISO, numOfInstances, timeExceeded, assertsMgrName):
 
-    instances = []
-    if listOfInstances != None:
-        numProcesses = len(listOfInstances)
-        idx = 0
-        while idx < numProcesses:
-            instance = {}
-            instance["processName"] = listOfInstances[idx].bpdName
-            instance["processId"] = listOfInstances[idx].piid 
-            instance["state"] = listOfInstances[idx].executionState
-            instance["variables"] = listOfInstances[idx].variables
-            instances.append(instance)                    
-            idx += 1
+    instances = [
+        {
+            "processName": inst.bpdName,
+            "processId": inst.piid,
+            "state": inst.executionState,
+            "variables": inst.variables
+        }
+        for inst in (listOfInstances or [])
+    ]
     infos = {}
     infos["startedAt"] = startedAtISO
     infos["endedAt"] = endedAtISO
     infos["numOfInstances"] = numOfInstances
-    infos["timeExceeded"] = False
-    if timeExceeded == 1:
-        infos["timeExceeded"] = True
+    infos["timeExceeded"] = timeExceeded == 1
     infos["assertsManager"] = assertsMgrName
     infos["instances"] = instances
 
     if _fullPathNameOutput != None and _fullPathNameOutput != "":
         with open(_fullPathNameOutput, 'w') as f:
-            with redirect_stdout(f):
-                print(json.dumps(infos, indent=2))
-            f.close()
+            f.write(json.dumps(infos, indent=2) + "\n")
     else:
         print()
         print(json.dumps(infos, indent=2))
 
 def import_module(fname, package=None):
-    spec = importlib.util.spec_from_file_location("module.name", fname)
+    if not os.path.isfile(fname):
+        raise ModuleNotFoundError("module file not found [%s]" % fname, name=str(fname))
+    # unique module name derived from the file name, so that different dynamic modules
+    # (payload manager, asserts manager) do not overwrite each other in sys.modules
+    modName = "bawsys.dynamic." + os.path.splitext(os.path.basename(fname))[0]
+    spec = importlib.util.spec_from_file_location(modName, fname)
+    if spec is None or spec.loader is None:
+        raise ImportError("cannot load module from [%s]" % fname, name=modName)
     mod = importlib.util.module_from_spec(spec)
-    sys.modules["module.name"] = mod
-    spec.loader.exec_module(mod)    
+    sys.modules[modName] = mod
+    spec.loader.exec_module(mod)
     return mod
 
-"""
-def import_module(name, package=None):
-    print(name)
-    absolute_name = importlib.util.resolve_name(name, package)
-    try:
-        return sys.modules[absolute_name]
-    except KeyError:
-        pass
-
-    path = None
-    if '.' in absolute_name:
-        parent_name, _, child_name = absolute_name.rpartition('.')
-        parent_module = import_module(parent_name)
-        path = parent_module.__spec__.submodule_search_locations
-    for finder in sys.meta_path:
-        spec = finder.find_spec(absolute_name, path)
-        if spec is not None:
-            break
-    else:
-        msg = f'No module named {absolute_name!r}'
-        raise ModuleNotFoundError(msg, name=absolute_name)
-    module = importlib.util.module_from_spec(spec)
-    sys.modules[absolute_name] = module
-    spec.loader.exec_module(module)
-    if path is not None:
-        setattr(parent_module, child_name, module)
-    return module
-"""
-
 def isUnitTestRun(bpmEnvironment):
-    unitTest = False
     strRunAssertsMagr = bpmEnvironment.getValue(bpmEnvironment.keyBAW_UNIT_TEST_RUN_ASSERTS_MANAGER)
-    if strRunAssertsMagr != None:
-        if strRunAssertsMagr.lower() == "true":
-            unitTest = True
-    return unitTest
+    return strRunAssertsMagr != None and strRunAssertsMagr.lower() == "true"
 
 def setupAssertsManagerModule(bpmEnvironment):
     bpmDynamicModuleAsserts = None
@@ -139,28 +100,15 @@ def setupAssertsManagerModule(bpmEnvironment):
         dynamicAM = bpmEnvironment.getValue(bpmEnvironment.keyBAW_UNIT_TEST_ASSERTS_MANAGER)
         if dynamicAM != None and dynamicAM != "":
             bpmDynamicModuleAsserts = import_module(dynamicAM)
-
-#    strRunAssertsMagr = bpmEnvironment.getValue(bpmEnvironment.keyBAW_UNIT_TEST_RUN_ASSERTS_MANAGER)
-#    if strRunAssertsMagr != None:
-#        if strRunAssertsMagr.lower() == "true":
-#            dynamicAM = bpmEnvironment.getValue(bpmEnvironment.keyBAW_UNIT_TEST_ASSERTS_MANAGER)
-#            if dynamicAM != None and dynamicAM != "":
-#                bpmDynamicModuleAsserts = import_module(dynamicAM)
     return bpmDynamicModuleAsserts
 
 def removeSlash(srcText, begin: bool):
-    outTxt = srcText
-    if len(srcText) > 0:
-        if begin == False:
-            if srcText[-1] == "/":
-                outTxt = srcText[:-1]
-            else:
-                if srcText[-1] == "\\":
-                    outTxt = srcText[:-1]
-        else:
-            if srcText[0] == "/":
-                outTxt = srcText[1:]
-            else:
-                if srcText[0] == "\\":
-                    outTxt = srcText[1:]
-    return outTxt
+    # None-safe: a missing configuration value is treated as an empty string
+    if not srcText:
+        return ""
+    if begin == False:
+        if srcText[-1] in "/\\":
+            return srcText[:-1]
+    elif srcText[0] in "/\\":
+        return srcText[1:]
+    return srcText

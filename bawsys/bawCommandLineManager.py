@@ -27,28 +27,18 @@ class CommandLineParamsManager:
                 opt = opt.replace("-", "")
                 if opt in options or opt+"=" in extendedOptions:
                     self.arguments[opt] = arg
-        except:
+        except getopt.GetoptError:
             self.arguments["__exit__"] = "true"
 
     def isExit(self):
-        exit = False
-        try:
-            exit = self.arguments["__exit__"] == "true"
-        except:
-            pass
-        return exit
+        return self.arguments.get("__exit__") == "true"
     
     def getParam(self, opt, extOpt):
-        param = None
-        try:
-            if opt != None:
-                param =self.arguments[opt]
-            else:
-                if extOpt != None:
-                    param =self.arguments[extOpt]
-        except:
-            pass
-        return param
+        if opt != None:
+            return self.arguments.get(opt)
+        if extOpt != None:
+            return self.arguments.get(extOpt)
+        return None
     
     def dumpArguments(self):
         print(self.arguments)

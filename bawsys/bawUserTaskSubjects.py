@@ -11,8 +11,7 @@ The above copyright notice and this permission notice shall be included in all c
 THE SOFTWARE IS PROVIDED “AS IS”, WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 """
 
-import logging, csv, sys, re
-import bawsys.bawEnvironment as bpmEnv
+import csv
 import bawsys.bawSystem as bawSys
 
 #--------------------------------------------
@@ -38,30 +37,12 @@ def setupUserTaskSubjects( fullPathNameUserTaskSubjects ):
         for item in dictReader:
             userId = bawSys.preparePropertyItem(item, 'USER')
             if userId != None and userId != "":
-                usersList = []
-                rangeOfUsers = bawSys.usersRange( userId )
-                if rangeOfUsers != None:
-                    userFrom = rangeOfUsers["infoFrom"]
-                    userTo = rangeOfUsers["infoTo"]
-                    idxFrom = userFrom["number"]
-                    idxTo = userTo["number"]
-                    namePrefix = userFrom["name"]
-                    totUsers = (idxTo - idxFrom) + 1
-                    i = 0
-                    while idxFrom <= idxTo:
-                        usersList.append(namePrefix+str(idxFrom))
-                        idxFrom += 1                    
-                else:
-                    usersList.append(userId)
+                usersList = bawSys.expandUserNames( userId )
                 taskSubjects = []
                 for idx in range(fieldNamesCount-1):
-                    try:
-                        tsnKey = "TSN"+str(idx+1)
-                        taskSubjectText = bawSys.preparePropertyItem(item, tsnKey)
-                        if taskSubjectText != None:
-                            taskSubjects.append(taskSubjectText)
-                    except:
-                        pass
+                    taskSubjectText = bawSys.preparePropertyItem(item, "TSN"+str(idx+1))
+                    if taskSubjectText != None:
+                        taskSubjects.append(taskSubjectText)
 
                 for uid in usersList:
                     uts[uid] = taskSubjects
@@ -69,17 +50,12 @@ def setupUserTaskSubjects( fullPathNameUserTaskSubjects ):
 
 def createUserSubjectsDictionary(userTaskSubjects, taskSubjects):
     usd = dict()
-    for userId in userTaskSubjects:
-        tsList = userTaskSubjects[userId]
+    for userId, tsList in userTaskSubjects.items():
         taskTexts = []
-        for idx in range(len(tsList)):
-            try:
-                k = tsList[idx]
-                text = taskSubjects[k]["taskSubjectText"]
-                # print("userId ["+userId+"] k["+k+"] text["+text+"]")
-                taskTexts.append(text)
-            except:
-                pass
+        for k in tsList:
+            subject = taskSubjects.get(k)
+            if subject != None:
+                taskTexts.append(subject["taskSubjectText"])
         usd[userId] = taskTexts
     return usd
 

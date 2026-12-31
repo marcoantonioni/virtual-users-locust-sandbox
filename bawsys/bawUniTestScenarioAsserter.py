@@ -60,15 +60,19 @@ Operator	Description
 """
 
 
-import json, logging
+from functools import lru_cache
 from jsonpath_ng.ext import parse
 from bawsys import bawEnvironment as bpmEnv
+
+@lru_cache(maxsize=None)
+def _parseJsonPath(strQuery: str):
+    # compiled JSONPath expressions are cached, the same few queries are executed many times
+    return parse(strQuery)
 
 class ScenarioAsserter:
 
     def __init__(self, bpmEnvironment : bpmEnv.BpmEnvironment):
         self.bpmEnvironment = bpmEnvironment
-        self.__log = False
         self.failures = []
 
 
@@ -76,53 +80,52 @@ class ScenarioAsserter:
     # Utilities
     #====================================
 
+    def _find(self, strQuery: str, items):
+        return [match.value for match in _parseJsonPath(strQuery).find(items)]
+
     """
     Returns a list of items where variable exists
     """
     def _queryGetVariable(self, items, _variable: str):
-        strQuery = "$[?"+_variable+"]"
-        jpQuery = parse(strQuery)
-        return [match.value for match in jpQuery.find(items)]
+        return self._find("$[?"+_variable+"]", items)
 
     """
     Returns a list of items where values matches
     """
     def _queryGetMatchingRecords(self, items, _variable: str, _operator: str, _value: str):
-        strQuery = "$[?"+_variable+" "+_operator+" " + _value + "]"
-        jpQuery = parse(strQuery)
-        return [match.value for match in jpQuery.find(items)]
+        return self._find("$[?"+_variable+" "+_operator+" " + _value + "]", items)
 
     """
     Returns a list of process instances in the state defined by the input variable
     """
     def _queryGetAllInstancesByState(self, listOfInstances, state: str):
-        strQuery = "$[?(@.state=='"+state+"')]"
-        jpQuery = parse(strQuery)
-        return [match.value for match in jpQuery.find(listOfInstances)]
+        return self._find("$[?(@.state=='"+state+"')]", listOfInstances)
 
     """
     Returns a list of variables of all processes in the state defined by the input variable
     """
     def _queryGetVariablesFromAllInstancesByState(self, listOfInstances, state: str):
-        strQuery = "$[?(@.state=='"+state+"')].variables"
-        jpQuery = parse(strQuery)
-        return [match.value for match in jpQuery.find(listOfInstances)]
+        return self._find("$[?(@.state=='"+state+"')].variables", listOfInstances)
 
     """
     Returns a list of process instances where values matches
     """
     def _queryGetGetAllInstancesByMatchingValue(self, listOfInstances, _variable: str, _operator: str, _value: str):
-        strQuery = "$[?variables."+_variable+" "+_operator+" " + _value + "]"
-        jpQuery = parse(strQuery)
-        return [match.value for match in jpQuery.find(listOfInstances)]
+        return self._find("$[?variables."+_variable+" "+_operator+" " + _value + "]", listOfInstances)
 
     """
     Returns a list of variables where values matches
     """
     def _queryGetVariablesFromAllMatchingValue(self, listOfInstances, _variable: str, _operator: str, _value: str):
-        strQuery = "$[?variables."+_variable+" "+_operator+" " + _value + "].variables"
-        jpQuery = parse(strQuery)
-        return [match.value for match in jpQuery.find(listOfInstances)]
+        return self._find("$[?variables."+_variable+" "+_operator+" " + _value + "].variables", listOfInstances)
+
+    """
+    Registers a failure if not all the items satisfy the condition
+    """
+    def _assertAllMatch(self, assertName: str, items, var: str, operator: str, value, failedValue):
+        matches = self._queryGetMatchingRecords(items, var, operator, str(value))
+        if len(matches) != len(items):
+            self.failures.append([assertName, var, failedValue])
 
 
     #====================================
@@ -130,95 +133,43 @@ class ScenarioAsserter:
     #====================================
     
     def assertItemsCountEquals(self, items, count: int):
-        _asserted = len(items) == count
-        if not _asserted:
-            self.failures.append([ScenarioAsserter.assertItemsCountEquals.__name__, count])
+        if len(items) != count:
+            self.failures.append(["assertItemsCountEquals", count])
 
     def assertItemsCountNotEquals(self, items, count: int):
-        _asserted = len(items) != count
-        if not _asserted:
-            self.failures.append([ScenarioAsserter.assertItemsCountNotEquals.__name__, count])
+        if len(items) == count:
+            self.failures.append(["assertItemsCountNotEquals", count])
 
-    def assertEqual(self, items, var: str, val: str):
-        totItems = len(items)
-        matches = self._queryGetMatchingRecords(items, var, "=", val)
-        _asserted = len(matches) == totItems
-        if not _asserted:
-            self.failures.append([ScenarioAsserter.assertEqual.__name__, var, val])
+    # val can be a string or a number
+    def assertEqual(self, items, var: str, val):
+        self._assertAllMatch("assertEqual", items, var, "=", val, val)
 
-    def assertEqual(self, items, var: str, val: int):
-        totItems = len(items)
-        matches = self._queryGetMatchingRecords(items, var, "=", str(val))
-        _asserted = len(matches) == totItems
-        if not _asserted:
-            self.failures.append([ScenarioAsserter.assertEqual.__name__, var, val])
-
-    def assertNotEqual(self, items, var: str, val: str):
-        totItems = len(items)
-        matches = self._queryGetMatchingRecords(items, var, "!=", val)
-        _asserted = len(matches) == totItems
-        if not _asserted:
-            self.failures.append([ScenarioAsserter.assertNotEqual.__name__, var, val])
-
-    def assertNotEqual(self, items, var: str, val: int):
-        totItems = len(items)
-        matches = self._queryGetMatchingRecords(items, var, "!=", str(val))
-        _asserted = len(matches) == totItems
-        if not _asserted:
-            self.failures.append([ScenarioAsserter.assertNotEqual.__name__, var, val])
+    # val can be a string or a number
+    def assertNotEqual(self, items, var: str, val):
+        self._assertAllMatch("assertNotEqual", items, var, "!=", val, val)
 
     def assertGreaterThan(self, items, var: str, val: int):
-        totItems = len(items)
-        matches = self._queryGetMatchingRecords(items, var, ">", str(val))
-        _asserted = len(matches) == totItems
-        if not _asserted:
-            self.failures.append([ScenarioAsserter.assertGreaterThan.__name__, var, val])
+        self._assertAllMatch("assertGreaterThan", items, var, ">", val, val)
 
     def assertGreaterEqualThan(self, items, var: str, val: int):
-        totItems = len(items)
-        matches = self._queryGetMatchingRecords(items, var, ">=", str(val))
-        _asserted = len(matches) == totItems
-        if not _asserted:
-            self.failures.append([ScenarioAsserter.assertGreaterEqualThan.__name__, var, val])
+        self._assertAllMatch("assertGreaterEqualThan", items, var, ">=", val, val)
 
     def assertLesserThan(self, items, var: str, val: int):
-        totItems = len(items)
-        matches = self._queryGetMatchingRecords(items, var, "<", str(val))
-        _asserted = len(matches) == totItems
-        if not _asserted:
-            self.failures.append([ScenarioAsserter.assertLesserThan.__name__, var, val])
+        self._assertAllMatch("assertLesserThan", items, var, "<", val, val)
 
     def assertLesserEqualThan(self, items, var: str, val: int):
-        totItems = len(items)
-        matches = self._queryGetMatchingRecords(items, var, "<=", str(val))
-        _asserted = len(matches) == totItems
-        if not _asserted:
-            self.failures.append([ScenarioAsserter.assertLesserEqualThan.__name__, var, val])
+        self._assertAllMatch("assertLesserEqualThan", items, var, "<=", val, val)
 
     def assertNull(self, items, var: str):
-        #totItems = len(items)
-        matches = self._queryGetVariable(items, var)
-        _asserted = len(matches) == 0
-        if not _asserted:
-            self.failures.append([ScenarioAsserter.assertNull.__name__, var])
+        if len(self._queryGetVariable(items, var)) != 0:
+            self.failures.append(["assertNull", var])
 
     def assertNotNull(self, items, var: str):
-        totItems = len(items)
-        matches = self._queryGetVariable(items, var)
-        _asserted = len(matches) == totItems
-        if not _asserted:
-            self.failures.append([ScenarioAsserter.assertNotNull.__name__, var])
+        if len(self._queryGetVariable(items, var)) != len(items):
+            self.failures.append(["assertNotNull", var])
 
     def assertTrue(self, items, var: str):
-        totItems = len(items)
-        matches = self._queryGetMatchingRecords(items, var, "=", "true")
-        _asserted = len(matches) == totItems
-        if not _asserted:
-            self.failures.append([ScenarioAsserter.assertTrue.__name__, var, "true"])
+        self._assertAllMatch("assertTrue", items, var, "=", "true", "true")
 
     def assertFalse(self, items, var: str):
-        totItems = len(items)
-        matches = self._queryGetMatchingRecords(items, var, "=", "false")
-        _asserted = len(matches) == totItems
-        if not _asserted:
-            self.failures.append([ScenarioAsserter.assertFalse.__name__, var, "false"])
+        self._assertAllMatch("assertFalse", items, var, "=", "false", "false")
