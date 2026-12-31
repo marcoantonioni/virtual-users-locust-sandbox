@@ -14,6 +14,13 @@ THE SOFTWARE IS PROVIDED “AS IS”, WITHOUT WARRANTY OF ANY KIND, EXPRESS OR I
 from jproperties import Properties
 
 class LdifConfiguration:
+    """Configuration used to generate the LDIF file of the virtual users, loaded from a Java-style properties file.
+
+    Attributes:
+        configFullPathName (str): Full path name of the loaded properties file, None until loadConfiguration() is called.
+        configValues (jproperties.Properties): Properties read from the file, None until loadConfiguration() is called.
+        keyLDIF_* (str): Names of the supported configuration keys (domain name and suffix, user prefix, password and total, group prefix, groups definition).
+    """
     configFullPathName : str = None
     configValues : Properties = None
 
@@ -34,12 +41,32 @@ class LdifConfiguration:
     keyLDIF_GROUPS : str = "LDIF_GROUPS"
 
     def loadConfiguration(self, fullPathName):
+        """Load the properties file with the LDIF configuration.
+
+        Args:
+            fullPathName (str): Full path name of the properties file.
+        Returns:
+            None
+        Raises:
+            OSError: if the file cannot be opened (e.g. FileNotFoundError, PermissionError).
+            TypeError: if fullPathName is not a valid path.
+            UnicodeDecodeError: if the file content cannot be decoded.
+        """
         self.configFullPathName = fullPathName
         self.configValues = Properties()
         with open(self.configFullPathName, 'rb') as rRrops:
             self.configValues.load(rRrops)
 
     def getValue(self, key):
+        """Return the value of a configuration key.
+
+        Args:
+            key (str): Name of the configuration key.
+        Returns:
+            str: The raw value of the key, or None if the key is not defined.
+        Raises:
+            AttributeError: if loadConfiguration() has not been called yet (configValues is None).
+        """
         data = None
         cfgVal = self.configValues.get(key)
         if cfgVal != None:
@@ -47,6 +74,17 @@ class LdifConfiguration:
         return data
 
     def dumpValues(self):
+        """Print the loaded configuration to standard output.
+
+        Values of keys containing 'PASSWORD' are masked with asterisks.
+
+        Args:
+            None
+        Returns:
+            None
+        Raises:
+            AttributeError: if loadConfiguration() has not been called yet (configValues is None).
+        """
         print("*** LDIF CONFIGURATION ***")
         for k in self.configValues.keys():
             cfgVal = self.configValues.get(k)

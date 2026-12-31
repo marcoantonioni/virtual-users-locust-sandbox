@@ -15,12 +15,30 @@ THE SOFTWARE IS PROVIDED “AS IS”, WITHOUT WARRANTY OF ANY KIND, EXPRESS OR I
 # Create UTExample1Data json object
 # 'data' of type UTExample1StartData
 def newUTExample1Data():
+    """Create the UTExample1Data JSON object.
+
+    Args:
+        None
+    Returns:
+        dict: A new dict {"data": {}, "vote": 0}; "data" is of type UTExample1StartData.
+    Raises:
+        None. (it only builds a dict literal)
+    """
     return {"data": {}, "vote": 0}
 
 
 #==========================
 # Create UTExample1StartData json object
 def newUTExample1StartData():
+    """Create the UTExample1StartData JSON object.
+
+    Args:
+        None
+    Returns:
+        dict: A new dict {"counter": 0, "name": ""}.
+    Raises:
+        None. (it only builds a dict literal)
+    """
     return {"counter": 0, "name": ""}
 
 
@@ -37,6 +55,18 @@ import random, json
 #=============================
 
 def isMatchingTaskSubject(taskSubjectText, subjectFromUserDictionary):
+    """Check whether a task subject matches a subject of the user dictionary.
+
+    Default implementation that every payload manager must provide; reimplement it for custom matching rules.
+
+    Args:
+        taskSubjectText (str): The task subject text to inspect.
+        subjectFromUserDictionary (str): The subject (key) searched in taskSubjectText.
+    Returns:
+        bool: True when subjectFromUserDictionary is found in taskSubjectText as a substring, False otherwise.
+    Raises:
+        TypeError: If taskSubjectText is not a str/container (e.g. None) or subjectFromUserDictionary is of an incompatible type.
+    """
     return subjectFromUserDictionary in taskSubjectText
 
 #=============================
@@ -51,6 +81,21 @@ import logging
 __log = False
 
 def buildPayloadForSubject(text: str , preExistPayload: dict = None, unitTestCreateIndex: int = None):
+    """Build the payload and the think time for the unit test example task subjects.
+
+    Three scenarios are supported for "Start-VUSUnitTestExample1" (John, Mary, Hugo); the votes of the evaluator are chosen to match the expectations of the assertions. Input and output payloads are logged if the module flag __log is True.
+
+    Args:
+        text (str): The subject text of the task (or "Start-<process>" when starting an instance), matched against the known subjects.
+        preExistPayload (dict | None): The current payload of the task (e.g. with evaluationForm and reviewForm); required for the "Unit Test Evaluator" and "Unit Test Approver" subjects. Default None.
+        unitTestCreateIndex (int | None): The index (0, 1 or 2) of the instance being created, selecting the unit test scenario for the start subject. Default None.
+    Returns:
+        dict: A dict with the keys "jsonObject" (dict, the payload to send; {} when no subject matches) and "thinkTime" (int, think time in seconds for the subject; -1 means use the global think time).
+    Raises:
+        Exception: If the start subject receives an unitTestCreateIndex that is not 0, 1 or 2, if the Evaluator/Approver subjects receive no preExistPayload, or if the scenario 2 evaluator is in review ("Scenario error").
+        KeyError: If preExistPayload lacks an expected key (e.g. "reviewForm", "evaluationForm", "data", "counter", "vote").
+        TypeError: If text is None or not a str/container, or a value has an unexpected type.
+    """
     retObject = dict()
     retObject["jsonObject"] = {}
     retObject["thinkTime"] = -1

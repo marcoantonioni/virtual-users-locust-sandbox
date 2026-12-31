@@ -17,6 +17,18 @@ from jproperties import Properties
 
 
 class BpmEnvironment:
+    """Configuration of the load test, loaded from a Java-style properties file.
+
+    Besides the methods, the class defines the names of the supported configuration keys (attributes starting with 'key') and the allowed values of some of them (attributes starting with 'val').
+
+    Attributes:
+        configFullPathName (str): Full path name of the loaded properties file, None until loadEnvironment() is called.
+        configValues (jproperties.Properties): Raw properties as read from the file, None until loadEnvironment() is called.
+        _values (dict): Sanitized values (quotes removed) by key, filled by loadEnvironment().
+        keyBAW_* (str): Names of the configuration keys (e.g. keyBAW_BASE_HOST = "BAW_BASE_HOST").
+        valBAW_* (str): Allowed values for some keys (e.g. deployment mode, users strategy, task list strategy, user order mode).
+        keyBAW_ACTION_* (str): Names of the virtual user actions; keyBAW_ALL_ACTIONS is their comma separated list and keyBAW_ACTION_ACTIVATED is the value that enables an action.
+    """
     configFullPathName : str = None
     configValues : Properties = None
     _values : dict = {}
@@ -96,6 +108,19 @@ class BpmEnvironment:
     keyBAW_ACTION_ACTIVATED="YES"
     
     def loadEnvironment(self, fullPathName):
+        """Load the properties file and cache its sanitized values.
+
+        Single and double quotes are removed from every value once, so that getValue() is cheap.
+
+        Args:
+            fullPathName (str): Full path name of the properties file.
+        Returns:
+            None
+        Raises:
+            OSError: if the file cannot be opened (e.g. FileNotFoundError, PermissionError).
+            TypeError: if fullPathName is not a valid path.
+            UnicodeDecodeError: if the file content cannot be decoded.
+        """
         self.configFullPathName = fullPathName
         self.configValues = Properties()
         with open(self.configFullPathName, 'rb') as rRrops:
@@ -108,9 +133,29 @@ class BpmEnvironment:
                 self._values[k] = cfgVal.data.replace('"', '').replace("'", '')
 
     def getValue(self, key):
+        """Return the sanitized value of a configuration key.
+
+        Args:
+            key (str): Name of the configuration key.
+        Returns:
+            str: The value with quotes removed, or None if the key is not defined.
+        Raises:
+            None. (dictionary lookup with get())
+        """
         return self._values.get(key)
 
     def dumpValues(self):
+        """Write the loaded configuration to the log.
+
+        Values of keys containing 'PASSWORD' are masked with asterisks.
+
+        Args:
+            None
+        Returns:
+            None
+        Raises:
+            AttributeError: if loadEnvironment() has not been called yet (configValues is None).
+        """
         logging.info("*** BAW ENVIRONMENT ***")
         for k in self.configValues.keys():
             cfgVal = self.configValues.get(k)

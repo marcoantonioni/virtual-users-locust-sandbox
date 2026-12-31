@@ -24,6 +24,18 @@ import random
 #=============================
 
 def isMatchingTaskSubject(taskSubjectText, subjectFromUserDictionary):
+    """Check whether a task subject matches a subject of the user dictionary.
+
+    Default implementation that every payload manager must provide; reimplement it for custom matching rules.
+
+    Args:
+        taskSubjectText (str): The task subject text to inspect.
+        subjectFromUserDictionary (str): The subject (key) searched in taskSubjectText.
+    Returns:
+        bool: True when subjectFromUserDictionary is found in taskSubjectText as a substring, False otherwise.
+    Raises:
+        TypeError: If taskSubjectText is not a str/container (e.g. None) or subjectFromUserDictionary is of an incompatible type.
+    """
     return subjectFromUserDictionary in taskSubjectText
 
 #=============================
@@ -35,6 +47,20 @@ def isMatchingTaskSubject(taskSubjectText, subjectFromUserDictionary):
 #=============================
 
 def buildPayloadForSubject(text: str , preExistPayload: dict = None, unitTestCreateIndex: int = None):
+    """Build the payload and the think time for a task subject.
+
+    Each "if <subject> in text" block builds the payload of one task; random values are used.
+
+    Args:
+        text (str): The subject text of the task (or "Start-<process>" when starting an instance), matched against the known subjects.
+        preExistPayload (dict | None): The current payload of the task/instance (e.g. with inputData, authorizationData); None if not available. Default None.
+        unitTestCreateIndex (int | None): The index of the instance being created in a unit test scenario; unused here. Default None.
+    Returns:
+        dict: A dict with the keys "jsonObject" (dict, the payload to send; {} when no subject matches) and "thinkTime" (int, think time in seconds for the subject; -1 means use the global think time).
+    Raises:
+        KeyError: If preExistPayload is not None and lacks a key expected by the matching subject (e.g. "inputData", "authorizationData").
+        TypeError: If text is None or not a str/container, or preExistPayload is not a dict.
+    """
     retObject = dict()
     retObject["jsonObject"] = {}
     retObject["thinkTime"] = -1

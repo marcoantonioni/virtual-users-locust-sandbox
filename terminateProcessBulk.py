@@ -19,15 +19,23 @@ import sys, logging
 #----------------------------------
 
 def terminateProcessInstances(argv):
-    """
-    Terminate all process instances in the specified environment.
+    """Terminate the active process instances of the BAW application from the command line arguments.
 
-    Parameters:
-    argv (list): List of command line arguments.
+    Option: -e/--environment environment file. The operation is performed with the bulk REST API of the power user; if the login fails nothing is done. If the arguments are not valid, or argv is None, a usage message is printed.
 
+    Args:
+        argv (list): The command line arguments (without the script name), or None.
     Returns:
-    None
-    """    
+        None
+    Raises:
+        TypeError: if the environment file (-e) is not given or the process application acronym is not configured.
+        OSError: if the environment file cannot be opened or read.
+        requests.exceptions.RequestException: on network errors (including ConnectionError and Timeout).
+        ValueError: if a server response is not valid JSON.
+        KeyError: if a server response lacks the expected keys.
+        AttributeError: if the power user credentials are not configured.
+        UnicodeEncodeError: if the credentials cannot be encoded as latin1 in traditional mode.
+    """
     ok = False
     if argv != None:
         bpmEnvironment : bawEnv.BpmEnvironment = bawEnv.BpmEnvironment()
@@ -44,6 +52,15 @@ def terminateProcessInstances(argv):
         print("Wrong arguments, use -e param to specify environment file")
 
 def main(argv):
+    """Entry point of the script: set the log level to INFO and terminate the process instances.
+
+    Args:
+        argv (list): The command line arguments (without the script name), see terminateProcessInstances().
+    Returns:
+        None
+    Raises:
+        Exception: any exception raised by terminateProcessInstances(), for example TypeError, OSError, KeyError, ValueError or requests.exceptions.RequestException.
+    """
     logger = logging.getLogger('root')
     logger.setLevel(logging.INFO)    
     terminateProcessInstances(argv)

@@ -19,15 +19,23 @@ import sys, logging
 #----------------------------------
 
 def listProcessInstances(argv):
-    """
-    List process instances based on the provided parameters.
+    """List the process instances of the BAW application from the command line arguments.
 
-    Parameters:
-    argv (list): List of command line arguments.
+    Options: -e/--environment environment file, -s/--status comma separated statuses (for example Active,Completed,Failed,Terminated), -f/--from and -t/--to modification date range in the format YYYY-MM-DDThh:mm:ssZ. For each instance found the process id, the process definition name and the execution state are printed. If the arguments are not valid, or argv is None, a usage message is printed.
 
+    Args:
+        argv (list): The command line arguments (without the script name), or None.
     Returns:
-    None
-    """    
+        None
+    Raises:
+        TypeError: if the environment file (-e) is not given or a required configuration value is None.
+        OSError: if the environment file cannot be opened or read.
+        requests.exceptions.RequestException: on network errors (including ConnectionError and Timeout).
+        ValueError: if a server response is not valid JSON.
+        KeyError: if a server response lacks the expected keys.
+        AttributeError: if the power user credentials are not configured.
+        UnicodeEncodeError: if the credentials cannot be encoded as latin1 in traditional mode.
+    """
     ok = False
     if argv != None:
         bpmEnvironment : bawEnv.BpmEnvironment = bawEnv.BpmEnvironment()
@@ -59,6 +67,15 @@ def listProcessInstances(argv):
         print("Wrong arguments, use -e 'filename' param to specify environment file, use -s for status Completed,Terminated,Failed, dateFrom and dateTo using format AAAA-MM-DDThh:mm:ssZ")
 
 def main(argv):
+    """Entry point of the script: set the log level to INFO and list the process instances.
+
+    Args:
+        argv (list): The command line arguments (without the script name), see listProcessInstances().
+    Returns:
+        None
+    Raises:
+        Exception: any exception raised by listProcessInstances(), for example TypeError, OSError, KeyError, ValueError or requests.exceptions.RequestException.
+    """
     logger = logging.getLogger('root')
     logger.setLevel(logging.INFO)    
     listProcessInstances(argv)

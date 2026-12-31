@@ -52,6 +52,30 @@ _VALID_USER_ACTIONS = frozenset([
 ])
 
 class IBMBusinessAutomationWorkflowUser(FastHttpUser):
+    """Locust virtual user that simulates an IBM Business Automation Workflow (BAW) user.
+
+    Each instance takes the next available credentials, runs the load test task sequence or the unit test scenario and performs the configured BAW actions (task list refresh, claim, complete, ...).
+
+    Attributes:
+        host (str): Base URL of the BAW server, a placeholder at class level and updated in on_start() from the BAW_BASE_HOST environment value.
+        min_time (float): Minimum Locust wait time between tasks, in seconds (default 0.0).
+        max_time (float): Maximum Locust wait time between tasks, in seconds (default 0.25).
+        wait_time (Callable): Locust wait time function built with between(min_time, max_time).
+        min_think_time (int): Minimum think time of the virtual user, set in on_start() from the environment (default 0).
+        max_think_time (int): Maximum think time of the virtual user, set in on_start() from the environment (default 1).
+        loggedIn (bool): True once the virtual user is logged in to BAW (default False).
+        runningTraditional (bool): True if BAW is deployed in traditional mode, set in on_start().
+        cookieTraditional (requests.cookies.RequestsCookieJar): Session cookies used in traditional mode, None until login.
+        authorizationBearerToken (str): Bearer token used in Zen mode, None until login.
+        userCreds (bawsys.bawCredentialsManager.UserCredentials): Credentials assigned to this virtual user, None if no more credentials were available.
+        selectedUserActions (dict): Actions enabled for the virtual user (action key -> activation value), None until configureVirtualUserActions() runs.
+        idleNotify (bool): True if the idle notification is enabled (default False).
+        idleCounter (int): Counter of idle loops of the virtual user (default 0).
+        maxIdleLoops (int): Number of interactions after which the idle notification is raised (default 0).
+        verbose (bool): True if verbose output is enabled for the virtual user (default False).
+        spawnedUsers (int): Class level counter of the virtual users that obtained credentials (default 0).
+        tasks (list): Locust tasks of the user, set in the constructor to the load test task sequence or to the unit test scenario.
+    """
 
     #----------------------------------------
     # locust vars
@@ -81,6 +105,17 @@ class IBMBusinessAutomationWorkflowUser(FastHttpUser):
     spawnedUsers = 0
 
     def __init__(self, environment):
+        """Initialize the virtual user and assign it the next available credentials.
+
+        The task set depends on the BAW_RUN_MODE environment value: the unit test scenario is used when the run mode is not empty and not 'load_test', otherwise the load test task sequence is used. If no more credentials are available a warning is logged, the environment is flagged as ended and the Locust runner is asked to quit; otherwise the class level spawnedUsers counter is incremented.
+
+        Args:
+            environment (locust.env.Environment): The Locust environment the user belongs to.
+        Returns:
+            None
+        Raises:
+            AttributeError: if no more credentials are available and environment.runner is None.
+        """
         super().__init__(environment)
 
         # to awoid warnings during startup, _dummyTask removed by bawTasks.SequenceOfBpmTasks
@@ -102,38 +137,108 @@ class IBMBusinessAutomationWorkflowUser(FastHttpUser):
 
     # used to avoid unuseful warning from Locust startup
     def _dummyTask(self):
+        """Placeholder task used only to avoid the Locust startup warning about users without tasks.
+
+        It logs a warning and is replaced in the constructor by the real tasks.
+
+        Args:
+            None
+        Returns:
+            None
+        Raises:
+            None. (it only writes a log message)
+        """
         logging.warning("_dummyTask")
 
     #----------------------------------------
     # user functions
 
     def getDynamicModule(self):
+        """Return the dynamic payload manager module loaded at Locust initialization.
+
+        Args:
+            None
+        Returns:
+            module: The payload manager module, or None if it was not loaded yet or loading failed.
+        Raises:
+            None. (it only returns a module level variable)
+        """
         return bpmDynamicModule
 
     def _payload(self, subject, preExistPayload = None):
+        """Build the payload for a task subject using the dynamic payload manager module.
+
+        Args:
+            subject (str): The task subject text, for example 'Start-ProcessName' to start a process instance.
+            preExistPayload (dict): Optional data of the task used as starting payload, None if not available.
+        Returns:
+            dict: The value returned by the payload manager buildPayloadForSubject(), a dict with keys 'jsonObject' (the payload) and 'thinkTime' (think time of the subject, -1 for the global think time).
+        Raises:
+            AttributeError: if the dynamic payload manager module has not been loaded (it is None).
+            Exception: any exception raised by the buildPayloadForSubject() function of the dynamic module.
+        """
         return bpmDynamicModule.buildPayloadForSubject(subject, preExistPayload)
 
     def getEnvValue(self, key):
+        """Return a value of the BAW environment configuration.
+
+        Args:
+            key (str): The configuration key to read.
+        Returns:
+            str: The configuration value (without quotes), or None if the key is not configured.
+        Raises:
+            None. (a missing key is returned as None)
+        """
         return bpmEnvironment.getValue(key)
 
     def getEnvironment(self):
+        """Return the BAW environment object shared by all virtual users.
+
+        Args:
+            None
+        Returns:
+            bawsys.bawEnvironment.BpmEnvironment: The module level BAW environment object.
+        Raises:
+            None. (it only returns a module level variable)
+        """
         return bpmEnvironment
     
     def getExposedProcessManager(self):
+        """Return the exposed process manager shared by all virtual users.
+
+        Args:
+            None
+        Returns:
+            bawsys.bawExposedProcessManager.BpmExposedProcessManager: The module level exposed process manager.
+        Raises:
+            None. (it only returns a module level variable)
+        """
         return bpmExposedProcessManager
 
     def context(self):
+        """Return the context of the virtual user, used to identify it.
+
+        Args:
+            None
+        Returns:
+            dict: A dict with the key 'username' set to the user name of the virtual user.
+        Raises:
+            AttributeError: if the virtual user has no credentials (userCreds is None).
+        """
         return {"username": self.userCreds.getName()}
 
     def isSubjectForUser(self, taskSubjectText):
-        """
-        Check if the given taskSubjectText is in the user's subjects list.
+        """Check if the given task subject text matches one of the subjects assigned to the virtual user.
 
-        Parameters:
-        taskSubjectText (str): The task subject text to check.
+        The subjects of the user are read from the user subjects dictionary, a user not present in the dictionary has no subjects. Each subject is compared with the task subject using the isMatchingTaskSubject() function of the dynamic payload manager module.
 
+        Args:
+            taskSubjectText (str): The task subject text to check.
         Returns:
-        bool: True if the taskSubjectText is in the user's Subject list, False otherwise.
+            bool: True if the taskSubjectText matches a subject of the user, False otherwise (also when the subjects dictionary is not loaded).
+        Raises:
+            AttributeError: if the user has no credentials (userCreds is None) or the dynamic payload manager module is not loaded, when the subjects dictionary is available.
+            Exception: any exception raised by the isMatchingTaskSubject() function of the dynamic module.
         """
         dictionary = bpmUserSubjects.getDictionary()
         if dictionary is None:
@@ -145,20 +250,40 @@ class IBMBusinessAutomationWorkflowUser(FastHttpUser):
         return False
     
     def getPIM(self):
+        """Return the process instance manager shared by all virtual users.
+
+        Args:
+            None
+        Returns:
+            bawsys.bawProcessInstanceManager.BpmProcessInstanceManager: The module level process instance manager.
+        Raises:
+            None. (it only returns a module level variable)
+        """
         return bpmProcessInstanceManager
     
     def getEPM(self):
+        """Return the exposed process manager shared by all virtual users.
+
+        Args:
+            None
+        Returns:
+            bawsys.bawExposedProcessManager.BpmExposedProcessManager: The module level exposed process manager.
+        Raises:
+            None. (it only returns a module level variable)
+        """
         return bpmExposedProcessManager
     
     def configureVirtualUserActions(self):
-        """
-        Configure the virtual user actions.
+        """Configure the virtual user actions, only once for the user.
 
-        Parameters:
-        self (object): The instance of the class.
+        The login action is always activated, the other actions are read from the comma separated BAW_VU_ACTIONS environment value; unknown actions are ignored. If BAW_VU_ACTIONS is not configured an error is logged and the Locust runner is asked to quit.
 
+        Args:
+            None
         Returns:
-        None
+            None
+        Raises:
+            AttributeError: if BAW_VU_ACTIONS is not configured and self.environment.runner is None.
         """
         if self.selectedUserActions == None:
             self.selectedUserActions = dict()
@@ -176,15 +301,17 @@ class IBMBusinessAutomationWorkflowUser(FastHttpUser):
                 self.environment.runner.quit()
                 
     def setIdleMode(self):
-        """
-        SetIdleMode function sets the idle notification mode.
+        """Set the idle notification mode of the virtual user from the environment configuration.
 
-        Parameters:
-        self (instance of the class): The instance of the class.
+        The idle notification is enabled when the idle notify value is 'true' (case insensitive); the number of interactions after which to notify is read as an integer. An invalid number is handled by logging an error and asking the Locust runner to quit.
 
+        Args:
+            None
         Returns:
-        None
-        """        
+            None
+        Raises:
+            AttributeError: if the number of interactions is not a valid integer and self.environment.runner is None.
+        """
         strNotify : str = bpmEnvironment.getValue(bawEnv.BpmEnvironment.keyBAW_VU_IDLE_NOTIFY)
         strMaxInterctions : str = bpmEnvironment.getValue(bawEnv.BpmEnvironment.keyBAW_VU_IDLE_NOTIFY_AFTER_NUM_INTERACTIONS)
         if strNotify != None:
@@ -202,15 +329,19 @@ class IBMBusinessAutomationWorkflowUser(FastHttpUser):
     # for each virtual user
 
     def on_start(self):
-        """
-        This function is called when the virtual user starts.
+        """Locust hook called when the virtual user starts.
 
-        Parameters:
-        self (object): The instance of the class.
+        It reads the host, the think times, the idle mode, the actions, the BAW deployment type (traditional or not) and the verbose flag from the environment.
 
+        Args:
+            None
         Returns:
-        object: The return value of the super().on_start() function.
-        """        
+            None: The return value of the parent on_start() method.
+        Raises:
+            TypeError: if the BAW_VU_THINK_TIME_MIN or BAW_VU_THINK_TIME_MAX value is not configured (None).
+            ValueError: if the think time values are not valid integers.
+            AttributeError: if the virtual user has no credentials (userCreds is None).
+        """
         self.host = bawUtils.removeSlash(bpmEnvironment.getValue(bawEnv.BpmEnvironment.keyBAW_BASE_HOST), False)
         self.min_think_time = int(bpmEnvironment.getValue(bawEnv.BpmEnvironment.keyBAW_VU_THINK_TIME_MIN))
         self.max_think_time = int(bpmEnvironment.getValue(bawEnv.BpmEnvironment.keyBAW_VU_THINK_TIME_MAX))
@@ -229,16 +360,17 @@ class IBMBusinessAutomationWorkflowUser(FastHttpUser):
         return super().on_start()
     
     def on_stop(self):
-        """
-        This function is called when the user stops the service.
-        It logs the user's name and then calls the parent class's on_stop() function.
+        """Locust hook called when the virtual user stops.
 
-        Parameters:
-        self (MyUser): The current instance of the class.
+        It logs the name of the user, if credentials were assigned, and then calls the parent on_stop() method.
 
+        Args:
+            None
         Returns:
-        bool: The result of calling the parent class's on_stop() => bool function.
-        """        
+            None: The return value of the parent on_stop() method.
+        Raises:
+            None. (only a log message is written before the parent method is called)
+        """
         if self.userCreds != None:
             logging.debug("MyUser %s is stopping... ", self.userCreds.getName())
         return super().on_stop()
@@ -248,15 +380,18 @@ class IBMBusinessAutomationWorkflowUser(FastHttpUser):
 
 @events.init_command_line_parser.add_listener
 def _(parser):
-    """
-    Add arguments to the parser for BAW environment, users, task subjects, and user task subjects.
+    """Add the BAW custom arguments to the Locust command line parser.
+
+    The added arguments are --BAW_ENV, --BAW_USERS, --BAW_TASK_SUBJECTS and --BAW_USER_TASK_SUBJECTS, they can also be set with the LOCUST_BAW_* environment variables and are shown in the web UI. Registered as listener of the Locust init_command_line_parser event.
 
     Args:
-        parser (argparse.ArgumentParser): The parser to add arguments to.
-
+        parser (configargparse.ArgumentParser): The Locust parser to add the arguments to.
     Returns:
         None
-    """    
+    Raises:
+        argparse.ArgumentError: if one of the arguments is already defined in the parser.
+        TypeError: if the parser does not support the env_var or include_in_web_ui options.
+    """
     parser.add_argument("--BAW_ENV", type=str, env_var="LOCUST_BAW_ENV", include_in_web_ui=True, default="", help="ok")
     parser.add_argument("--BAW_USERS", type=str, env_var="LOCUST_BAW_USERS", include_in_web_ui=True, default="", help="ok")
     parser.add_argument("--BAW_TASK_SUBJECTS", type=str, env_var="LOCUST_BAW_TASK_SUBJECTS", include_in_web_ui=True, default="", help="ok")
@@ -264,45 +399,51 @@ def _(parser):
 
 @events.test_start.add_listener
 def on_test_start(environment, **kwargs):
-    """
-    This function is called at the start of a BAW Virtual User Tool run.
+    """Log the BAW configuration at the start of a run.
+
+    Registered as listener of the Locust test_start event.
 
     Args:
-        environment (obj): An object containing the parsed options for the BAW Virtual User Tool run.
-        **kwargs (dict): Additional keyword arguments.
-
+        environment (locust.env.Environment): The Locust environment, its parsed_options holds the BAW_ENV and BAW_USERS values.
+        **kwargs (dict): Additional keyword arguments sent by the event, not used.
     Returns:
         None
-    """    
+    Raises:
+        AttributeError: if the parsed options do not contain BAW_ENV or BAW_USERS.
+    """
     logging.info("A 'BAW Virtual User Tool' run is starting, configured with")
     logging.info("  BAW_ENV [%s]", environment.parsed_options.BAW_ENV)
     logging.info("  BAW_USERS [%s]", environment.parsed_options.BAW_USERS)
 
 @events.test_stop.add_listener
 def on_test_stop(environment, **kwargs):
-    """
-    This function is called when a BAW test is ending.
+    """Log that a BAW test is ending.
+
+    Registered as listener of the Locust test_stop event.
 
     Args:
-        environment (str): The environment where the test is running.
-        **kwargs: Additional keyword arguments.
-
+        environment (locust.env.Environment): The Locust environment, not used.
+        **kwargs (dict): Additional keyword arguments sent by the event, not used.
     Returns:
         None
-    """    
+    Raises:
+        None. (it only writes a log message)
+    """
     logging.info("A BAW test is ending")
 
 @events.init.add_listener
 def on_locust_init(environment, **kwargs):
-    """
-    Initialize the environment for the locust test.
+    """Initialize the BAW environment when Locust starts.
+
+    Registered as listener of the Locust init event. It checks the mandatory BAW_ENV, BAW_USERS, BAW_TASK_SUBJECTS and BAW_USER_TASK_SUBJECTS parameters (the runner is asked to quit if one is missing), loads the environment, the credentials, the user task subjects dictionary and the exposed processes, imports the dynamic payload manager module into the global bpmDynamicModule, sets the maximum number of process instances and, on master and standalone nodes only, spawns the greenlet running unitTestInstancesExporter(). Every exception is handled and logged.
 
     Args:
-        environment (locust.env.Environment): The locust environment object.
-        kwargs (dict): Additional keyword arguments.
-
+        environment (locust.env.Environment): The Locust environment, its parsed_options holds the BAW parameters.
+        **kwargs (dict): Additional keyword arguments sent by the event, not used.
     Returns:
         None
+    Raises:
+        None. (all exceptions, including BaseException subclasses, are caught and logged)
     """
     try:
         if isinstance(environment.runner, MasterRunner):
@@ -377,42 +518,49 @@ def on_locust_init(environment, **kwargs):
 
 @events.quitting.add_listener
 def on_locust_quitting(environment, **kwargs):
-    """
-    This function is called when a Locust is quitting.
+    """Log that Locust is quitting.
 
-    Parameters:
-        environment (locust.env.Environment): The current environment.
+    Registered as listener of the Locust quitting event.
 
+    Args:
+        environment (locust.env.Environment): The Locust environment, not used.
+        **kwargs (dict): Additional keyword arguments sent by the event, not used.
     Returns:
-        None    
+        None
+    Raises:
+        None. (it only writes a log message)
     """
     logging.debug("Quitting now...")
     return
 
 @events.quit.add_listener
 def on_locust_quit(**kwargs):
-    """
-    Callback function that is executed when a Locust process is terminated.
+    """Log that the Locust process has quit.
+
+    Registered as listener of the Locust quit event.
 
     Args:
-        kwargs (dict): Dictionary of keyword arguments.
-
+        **kwargs (dict): Keyword arguments sent by the event, not used.
     Returns:
         None
+    Raises:
+        None. (it only writes a log message)
     """
     logging.debug("Quit.")
     return
 
 def unitTestInstancesExporter(environment):
-    """
-    Export process instances data from unit test scenario.
+    """Wait for the end of the unit test scenario and export the data of its process instances.
 
-    Parameters:
-    environment (bpmEnvironment.BPMEnvironment): The environment object.
+    Meant to run in a greenlet. After an initial delay of 15 seconds it returns immediately if no unit test scenario is running; otherwise it polls the scenario every 5 seconds until the runner is stopping. When the scenario is complete (or its time limit is exceeded) it stops the virtual users, reads the process instances by pid, writes them to the output file and, if configured, to the SQLite database and runs the asserts manager, then clears the statistics and quits the runner. Errors writing the output are logged, any other Exception is logged as well.
 
+    Args:
+        environment (locust.env.Environment): The Locust environment, used to read the runner state and to stop and quit the runner.
     Returns:
-    None
-    """    
+        None
+    Raises:
+        None. (all Exception subclasses are caught and logged; BaseException subclasses such as gevent.GreenletExit are not caught)
+    """
     try:
         time.sleep(15)
         scenarioMgr : bawUnitTests.TestScenarioManager = bawUnitTests.TestScenarioManager.getInstance()

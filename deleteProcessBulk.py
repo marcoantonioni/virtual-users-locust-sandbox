@@ -19,15 +19,23 @@ import sys, logging
 #----------------------------------
 
 def deleteProcessInstances(argv):
-    """
-    Delete process instances based on the provided arguments.
+    """Delete the process instances of the BAW application from the command line arguments.
 
-    Parameters:
-    argv (list): A list of command line arguments.
+    Options: -e/--environment environment file, -t/--terminate 'true' to terminate the active instances before deleting them. The operations are performed with the bulk REST API of the power user; if the login fails nothing is done. If the arguments are not valid, or argv is None, a usage message is printed.
 
+    Args:
+        argv (list): The command line arguments (without the script name), or None.
     Returns:
-    None
-    """    
+        None
+    Raises:
+        TypeError: if the environment file (-e) is not given or the process application acronym is not configured.
+        OSError: if the environment file cannot be opened or read.
+        requests.exceptions.RequestException: on network errors (including ConnectionError and Timeout).
+        ValueError: if a server response is not valid JSON.
+        KeyError: if a server response lacks the expected keys.
+        AttributeError: if the power user credentials are not configured.
+        UnicodeEncodeError: if the credentials cannot be encoded as latin1 in traditional mode.
+    """
     ok = False
     terminate = False
     if argv != None:
@@ -47,6 +55,15 @@ def deleteProcessInstances(argv):
         print("Wrong arguments, use -e 'filename' param to specify environment file, use -t true to terminate process instances before delete")
 
 def main(argv):
+    """Entry point of the script: set the log level to INFO and delete the process instances.
+
+    Args:
+        argv (list): The command line arguments (without the script name), see deleteProcessInstances().
+    Returns:
+        None
+    Raises:
+        Exception: any exception raised by deleteProcessInstances(), for example TypeError, OSError, KeyError, ValueError or requests.exceptions.RequestException.
+    """
     logger = logging.getLogger('root')
     logger.setLevel(logging.INFO)    
     deleteProcessInstances(argv)

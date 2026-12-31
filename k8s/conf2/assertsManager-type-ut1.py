@@ -26,6 +26,19 @@ from bawsys import bawUniTestScenarioAsserter as scenAssert
 #   asserter: scenAssert.ScenarioAsserter, is an object that offers a set of prebuilt assertions
 #   listOfInstances, is a list of object representing process instances included into the U.T. scenario 
 def executeAsserts(asserter: scenAssert.ScenarioAsserter, listOfInstances):
+    """Register the unit test assertions on the process instances of the scenario.
+
+    The failed assertions are recorded by the asserter in its failures list; no exception is raised for a failed assertion.
+
+    Args:
+        asserter (scenAssert.ScenarioAsserter): The asserter offering the prebuilt queries and assertions.
+        listOfInstances (list[dict]): The process instances included in the unit test scenario, each a dict with at least the key "variables".
+    Returns:
+        None
+    Raises:
+        jsonpath_ng.exceptions.JsonPathParserError: If an assertion generates a JSONPath query that cannot be parsed.
+        TypeError: If listOfInstances is None or not sized.
+    """
 
     # logging.info("======> executeAsserts, tot instances: %d %s", len(listOfInstances), json.dumps(listOfInstances, indent=2))
 

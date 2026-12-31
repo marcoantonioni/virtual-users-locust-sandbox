@@ -27,6 +27,19 @@ __log = True
 #---------------------------------------------------------
 
 def exampleGetInstancesInState(asserter: scenAssert.ScenarioAsserter, listOfInstances):
+    """Example: log the process instances that are in the Active state.
+
+    The matching instances are logged with logging.info (details only if the module flag __log is True). The query uses the protected asserter method _queryGetAllInstancesByState.
+
+    Args:
+        asserter (scenAssert.ScenarioAsserter): The asserter offering the prebuilt queries and assertions.
+        listOfInstances (list[dict]): The process instances of the unit test scenario, each a dict with at least the keys "state" and "variables".
+    Returns:
+        None
+    Raises:
+        jsonpath_ng.exceptions.JsonPathParserError: If the generated JSONPath query cannot be parsed.
+        TypeError: If listOfInstances is None or not iterable/sized.
+    """
     matches = asserter._queryGetAllInstancesByState(listOfInstances, "Active")
     
     logging.info("exampleGetInstancesInState %d", len(matches))
@@ -40,6 +53,19 @@ def exampleGetInstancesInState(asserter: scenAssert.ScenarioAsserter, listOfInst
 #---------------------------------------------------------
 
 def exampleGetVariablesFromAllCompleted(asserter: scenAssert.ScenarioAsserter, listOfInstances):
+    """Example: log the variables of all the Completed process instances.
+
+    The matches are logged with logging.info (details only if the module flag __log is True). The query uses the protected asserter method _queryGetVariablesFromAllInstancesByState.
+
+    Args:
+        asserter (scenAssert.ScenarioAsserter): The asserter offering the prebuilt queries and assertions.
+        listOfInstances (list[dict]): The process instances of the unit test scenario, each a dict with at least the keys "state" and "variables".
+    Returns:
+        None
+    Raises:
+        jsonpath_ng.exceptions.JsonPathParserError: If the generated JSONPath query cannot be parsed.
+        TypeError: If listOfInstances is None or not iterable/sized.
+    """
     matches = asserter._queryGetVariablesFromAllInstancesByState(listOfInstances, "Completed")
 
     logging.info("exampleGetVariablesFromAllCompleted %d", len(matches))
@@ -48,6 +74,19 @@ def exampleGetVariablesFromAllCompleted(asserter: scenAssert.ScenarioAsserter, l
             logging.info("exampleGetVariablesFromAllCompleted %s", match)
 
 def exampleGetVariablesFromAllActive(asserter: scenAssert.ScenarioAsserter, listOfInstances):
+    """Example: log the variables of all the Active process instances.
+
+    The matches are logged with logging.info (details only if the module flag __log is True). The query uses the protected asserter method _queryGetVariablesFromAllInstancesByState.
+
+    Args:
+        asserter (scenAssert.ScenarioAsserter): The asserter offering the prebuilt queries and assertions.
+        listOfInstances (list[dict]): The process instances of the unit test scenario, each a dict with at least the keys "state" and "variables".
+    Returns:
+        None
+    Raises:
+        jsonpath_ng.exceptions.JsonPathParserError: If the generated JSONPath query cannot be parsed.
+        TypeError: If listOfInstances is None or not iterable/sized.
+    """
     matches = asserter._queryGetVariablesFromAllInstancesByState(listOfInstances, "Active")
 
     logging.info("exampleGetVariablesFromAllActive %d", len(matches))
@@ -61,6 +100,20 @@ def exampleGetVariablesFromAllActive(asserter: scenAssert.ScenarioAsserter, list
 #---------------------------------------------------------
 
 def exampleGetVariablesFromAllCounterLessOrEqualThan(asserter: scenAssert.ScenarioAsserter, listOfInstances, threshold: int):
+    """Example: log the variables of the instances whose inputData.newCounter is lower than or equal to a threshold.
+
+    The matches are logged with logging.info (details only if the module flag __log is True).
+
+    Args:
+        asserter (scenAssert.ScenarioAsserter): The asserter offering the prebuilt queries and assertions.
+        listOfInstances (list[dict]): The process instances of the unit test scenario, each a dict with at least the keys "state" and "variables".
+        threshold (int): The counter value used as the comparison limit.
+    Returns:
+        None
+    Raises:
+        jsonpath_ng.exceptions.JsonPathParserError: If the generated JSONPath query cannot be parsed.
+        TypeError: If listOfInstances is None or not iterable/sized.
+    """
     matches = asserter._queryGetVariablesFromAllMatchingValue(listOfInstances, "inputData.newCounter", "<=", str(threshold))
 
     logging.info("exampleGetVariablesFromAllCounterLessOrEqualThan %d %d", len(matches), threshold)
@@ -70,6 +123,20 @@ def exampleGetVariablesFromAllCounterLessOrEqualThan(asserter: scenAssert.Scenar
 
 
 def exampleGetVariablesFromAllCounterGreaterThan(asserter: scenAssert.ScenarioAsserter, listOfInstances, threshold: int):
+    """Example: log the variables of the instances whose inputData.newCounter is greater than a threshold.
+
+    The matches are logged with logging.info (details only if the module flag __log is True).
+
+    Args:
+        asserter (scenAssert.ScenarioAsserter): The asserter offering the prebuilt queries and assertions.
+        listOfInstances (list[dict]): The process instances of the unit test scenario, each a dict with at least the keys "state" and "variables".
+        threshold (int): The counter value used as the comparison limit.
+    Returns:
+        None
+    Raises:
+        jsonpath_ng.exceptions.JsonPathParserError: If the generated JSONPath query cannot be parsed.
+        TypeError: If listOfInstances is None or not iterable/sized.
+    """
     matches = asserter._queryGetVariablesFromAllMatchingValue(listOfInstances, "inputData.newCounter", ">", str(threshold))
 
     logging.info("exampleGetVariablesFromAllCounterGreaterThan %d %d", len(matches), threshold)
@@ -83,6 +150,20 @@ def exampleGetVariablesFromAllCounterGreaterThan(asserter: scenAssert.ScenarioAs
 #---------------------------------------------------------
 
 def exampleGetVariablesFromAllCompletedAndCounterLessThan(asserter: scenAssert.ScenarioAsserter, listOfInstances, threshold: int):
+    """Example: log the variables of the Completed instances whose inputData.newCounter is lower than or equal to a threshold.
+
+    It shows a JSONPath query with a logical AND (&), built and executed directly with jsonpath_ng, without using the asserter. The matches are logged with logging.info (details only if the module flag __log is True).
+
+    Args:
+        asserter (scenAssert.ScenarioAsserter): The asserter offering the prebuilt queries and assertions.
+        listOfInstances (list[dict]): The process instances of the unit test scenario, each a dict with at least the keys "state" and "variables".
+        threshold (int): The counter value used as the comparison limit.
+    Returns:
+        None
+    Raises:
+        jsonpath_ng.exceptions.JsonPathParserError: If the generated JSONPath query cannot be parsed.
+        TypeError: If listOfInstances is None or not iterable/sized.
+    """
     strQuery = "$[?(@.state=='Completed' & @.variables.inputData.newCounter <= " + str(threshold) + " )].variables"
     jpQuery = parse(strQuery)
     matches = [match.value for match in jpQuery.find(listOfInstances)]
@@ -93,6 +174,20 @@ def exampleGetVariablesFromAllCompletedAndCounterLessThan(asserter: scenAssert.S
             logging.info("exampleGetVariablesFromAllCompletedAndCounterLessThan %s", match)
 
 def exampleGetVariablesFromAllActiveAndCounterLessThan(asserter: scenAssert.ScenarioAsserter, listOfInstances, threshold: int):
+    """Example: log the variables of the Active instances whose inputData.newCounter is lower than or equal to a threshold.
+
+    It shows a JSONPath query with a logical AND (&), built and executed directly with jsonpath_ng, without using the asserter. The matches are logged with logging.info (details only if the module flag __log is True).
+
+    Args:
+        asserter (scenAssert.ScenarioAsserter): The asserter offering the prebuilt queries and assertions.
+        listOfInstances (list[dict]): The process instances of the unit test scenario, each a dict with at least the keys "state" and "variables".
+        threshold (int): The counter value used as the comparison limit.
+    Returns:
+        None
+    Raises:
+        jsonpath_ng.exceptions.JsonPathParserError: If the generated JSONPath query cannot be parsed.
+        TypeError: If listOfInstances is None or not iterable/sized.
+    """
     strQuery = "$[?(@.state=='Active' & @.variables.inputData.newCounter <= " + str(threshold) + " )].variables"
     jpQuery = parse(strQuery)
     matches = [match.value for match in jpQuery.find(listOfInstances)]
@@ -104,6 +199,19 @@ def exampleGetVariablesFromAllActiveAndCounterLessThan(asserter: scenAssert.Scen
 
 
 def exampleCompositeQueries(asserter: scenAssert.ScenarioAsserter, listOfInstances):
+    """Example: chain two queries, the second one filters the result of the first one.
+
+    First selects the variables of the Active instances (printed as JSON on the console), then keeps the records with inputData.newCounter lower than 51. The result is logged with logging.info.
+
+    Args:
+        asserter (scenAssert.ScenarioAsserter): The asserter offering the prebuilt queries and assertions.
+        listOfInstances (list[dict]): The process instances of the unit test scenario, each a dict with at least the keys "state" and "variables".
+    Returns:
+        None
+    Raises:
+        jsonpath_ng.exceptions.JsonPathParserError: If the generated JSONPath query cannot be parsed.
+        TypeError: If listOfInstances is None or not iterable/sized.
+    """
     matches = asserter._queryGetVariablesFromAllInstancesByState(listOfInstances, "Active")
     print(json.dumps(matches, indent=2))
     matches2 = asserter._queryGetMatchingRecords(matches, "inputData.newCounter", "<", "51")
@@ -119,6 +227,20 @@ def exampleCompositeQueries(asserter: scenAssert.ScenarioAsserter, listOfInstanc
 #---------------------------------------------------------
 
 def executeAsserts(asserter: scenAssert.ScenarioAsserter, listOfInstances):
+    """Entry point called by the unit test framework: run all the example queries.
+
+    Replace the body with your own assertions. Here the example functions are called with thresholds 50 and 100; results are only logged and no failure is registered on the asserter.
+
+    Args:
+        asserter (scenAssert.ScenarioAsserter): The asserter offering the prebuilt queries and assertions.
+        listOfInstances (list[dict]): The process instances of the unit test scenario, each a dict with at least the keys "state" and "variables".
+    Returns:
+        None
+    Raises:
+        jsonpath_ng.exceptions.JsonPathParserError: If the generated JSONPath query cannot be parsed.
+        TypeError: If listOfInstances is None or not iterable/sized.
+        TypeError: If listOfInstances contains values that are not JSON serializable (only when the module flag __log is True).
+    """
     logging.info("======> executeAsserts, tot instances: %d", len(listOfInstances))
     if __log:
         logging.info(json.dumps(listOfInstances, indent=2))

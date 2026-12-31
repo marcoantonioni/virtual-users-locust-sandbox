@@ -22,15 +22,24 @@ bpmExposedProcessManager : bpmExpProcs.BpmExposedProcessManager = bpmExpProcs.Bp
 bpmProcessInstanceManager : bpmPIM.BpmProcessInstanceManager = bpmPIM.BpmProcessInstanceManager()
 
 def createProcessInstances(argv):
-    """
-    Creates process instances based on the provided arguments.
+    """Create process instances of the BAW environment from the command line arguments.
 
-    Parameters:
-    argv (list): A list of command line arguments.
+    Options: -e/--environment environment file, -i/--instances number of process instances to create (default 1). The dynamic payload manager module configured in the environment is imported and the instances are created with random exposed processes. If the module file is not found an error is printed and the process terminates. If the arguments are not valid, or argv is None, a usage message is printed.
 
+    Args:
+        argv (list): The command line arguments (without the script name), or None.
     Returns:
-    None
-    """    
+        None
+    Raises:
+        SystemExit: if the dynamic payload manager module cannot be imported.
+        ValueError: if the number of instances is not an integer, or no exposed process is available.
+        TypeError: if the environment file (-e) is not given or the payload manager module is not configured.
+        OSError: if the environment file cannot be opened or read.
+        requests.exceptions.RequestException: on network errors (including ConnectionError and Timeout) while logging in or reading the exposed processes.
+        KeyError: if a server response lacks the expected keys.
+        AttributeError: if the power user credentials are not configured.
+        UnicodeEncodeError: if the credentials cannot be encoded as latin1 in traditional mode.
+    """
     ok = False
     if argv != None:
         bpmEnvironment : bpmEnv.BpmEnvironment = bpmEnv.BpmEnvironment()
@@ -60,6 +69,15 @@ def createProcessInstances(argv):
         print("Wrong arguments, use -e 'filename' param to specify environment file")
 
 def main(argv):
+    """Entry point of the script: set the log level to INFO and create the process instances.
+
+    Args:
+        argv (list): The command line arguments (without the script name), see createProcessInstances().
+    Returns:
+        None
+    Raises:
+        BaseException: any exception raised by createProcessInstances(), for example SystemExit, ValueError, TypeError, OSError or requests.exceptions.RequestException.
+    """
     logger = logging.getLogger('root')
     logger.setLevel(logging.INFO)    
     createProcessInstances(argv)

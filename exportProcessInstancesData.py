@@ -21,6 +21,23 @@ import sys, logging
 
 
 def exportProcessInstancesData(argv):
+    """Export the process instances data of the BAW application from the command line arguments.
+
+    Options: -e/--environment environment file, -s/--status comma separated statuses, -f/--from and -t/--to modification date range in the format YYYY-MM-DDThh:mm:ssZ, -n/--name process definition name filter, -o/--output output file. The instances with their variables are written as JSON to the output file, or printed to stdout if no output file is given. If the arguments are not valid, or argv is None, a usage message is printed.
+
+    Args:
+        argv (list): The command line arguments (without the script name), or None.
+    Returns:
+        None
+    Raises:
+        TypeError: if the environment file (-e) is not given or a required configuration value is None.
+        OSError: if the environment file cannot be opened or read, or the output file cannot be written.
+        requests.exceptions.RequestException: on network errors (including ConnectionError and Timeout).
+        ValueError: if a server response is not valid JSON.
+        KeyError: if a server response lacks the expected keys.
+        AttributeError: if the power user credentials are not configured.
+        UnicodeEncodeError: if the credentials cannot be encoded as latin1 in traditional mode.
+    """
     ok = False
     if argv != None:
         bpmEnvironment : bawEnv.BpmEnvironment = bawEnv.BpmEnvironment()
@@ -46,6 +63,15 @@ def exportProcessInstancesData(argv):
         print("Wrong arguments, use -e 'filename' param to specify environment file, use -s for status Completed,Terminated,Failed, dateFrom and dateTo using format AAAA-MM-DDThh:mm:ssZ, -o to save rusults to file")
 
 def main(argv):
+    """Entry point of the script: set the log level to INFO and export the process instances data.
+
+    Args:
+        argv (list): The command line arguments (without the script name), see exportProcessInstancesData().
+    Returns:
+        None
+    Raises:
+        Exception: any exception raised by exportProcessInstancesData(), for example TypeError, OSError, KeyError, ValueError or requests.exceptions.RequestException.
+    """
     logger = logging.getLogger('root')
     logger.setLevel(logging.INFO)    
     exportProcessInstancesData(argv)

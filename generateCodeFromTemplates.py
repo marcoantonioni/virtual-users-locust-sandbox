@@ -22,6 +22,18 @@ from contextlib import redirect_stdout
 #----------------------------------
 
 def generateOutputFileNames(payloadTemplateMgr: templMgr.PayloadTemplateManager, outPath: str):
+    """Build the names of the files to generate from the application data of the template manager.
+
+    The names are derived from application name, acronym and snapshot name (dots replaced by underscores, '_tip' or 'tip' appended for tip snapshots) and are placed in the given output directory.
+
+    Args:
+        payloadTemplateMgr (bawsys.bawTemplateManager.PayloadTemplateManager): Template manager providing appName, appAcronym, appSnapName and useTip.
+        outPath (str): The output directory; a trailing slash is removed and None is treated as empty.
+    Returns:
+        dict: A dict of str -> str with the keys '_outputNameSchema' (JSON schema file), '_outputNameDataModel' (data model file), '_outputPayloadManager' (payload manager file) and '_outputAssertManager' (assert manager file), all ending with '.py'.
+    Raises:
+        TypeError: if appName, appAcronym or appSnapName of the template manager is None, or outPath is not a string.
+    """
     outNames = {}
 
     tip = ""
@@ -47,6 +59,21 @@ def generateOutputFileNames(payloadTemplateMgr: templMgr.PayloadTemplateManager,
     return outNames
 
 def writePayloadManagerTemplate(payloadTemplateMgr, _outputPayloadManager, _outputNameDataModel):
+    """Write the payload manager source file from the TEMPLATE_PAYLOAD_MANAGER.yp template.
+
+    The output starts with a header comment with the application data and the name of the data model file, followed by the content of the template './bawsys/TEMPLATE_PAYLOAD_MANAGER.yp' (relative to the current directory). An existing output file is overwritten.
+
+    Args:
+        payloadTemplateMgr (bawsys.bawTemplateManager.PayloadTemplateManager): Template manager providing appName, appAcronym, appSnapName and appSnapTip.
+        _outputPayloadManager (str): Path of the payload manager file to write.
+        _outputNameDataModel (str): Path of the data model file, only written in the header comment.
+    Returns:
+        None
+    Raises:
+        OSError: if the output file or the template file cannot be opened, read or written (for example FileNotFoundError).
+        TypeError: if a path is None or appName, appAcronym or appSnapName is None.
+        UnicodeError: if the template content cannot be decoded or encoded.
+    """
     templateName = "./bawsys/TEMPLATE_PAYLOAD_MANAGER.yp"
 
     with open(_outputPayloadManager, 'w') as f1, open(templateName, 'r') as f2:
@@ -59,6 +86,20 @@ def writePayloadManagerTemplate(payloadTemplateMgr, _outputPayloadManager, _outp
         f1.write(f2.read())
 
 def writeAssertManagerTemplate(payloadTemplateMgr, _outputAssertManager):
+    """Write the assert manager source file from the TEMPLATE_ASSERT_MANAGER.yp template.
+
+    The output starts with a header comment with the application data, followed by the content of the template './bawsys/TEMPLATE_ASSERT_MANAGER.yp' (relative to the current directory). An existing output file is overwritten.
+
+    Args:
+        payloadTemplateMgr (bawsys.bawTemplateManager.PayloadTemplateManager): Template manager providing appName, appAcronym, appSnapName and appSnapTip.
+        _outputAssertManager (str): Path of the assert manager file to write.
+    Returns:
+        None
+    Raises:
+        OSError: if the output file or the template file cannot be opened, read or written (for example FileNotFoundError).
+        TypeError: if the path is None or appName, appAcronym or appSnapName is None.
+        UnicodeError: if the template content cannot be decoded or encoded.
+    """
     templateName = "./bawsys/TEMPLATE_ASSERT_MANAGER.yp"
 
     with open(_outputAssertManager, 'w') as f1, open(templateName, 'r') as f2:
@@ -70,17 +111,33 @@ def writeAssertManagerTemplate(payloadTemplateMgr, _outputAssertManager):
         f1.write(f2.read())
 
 def filesExists(fileNames):
+    """Check if at least one of the given files exists.
+
+    Args:
+        fileNames (list[str]): The paths to check.
+    Returns:
+        bool: True if at least one path exists, False if none exists (or the list is empty).
+    Raises:
+        TypeError: if fileNames is not iterable or contains values that are not valid paths (for example None).
+    """
     return any(os.path.exists(f) for f in fileNames)
 
 def generateCodeFromTemplates(argv):
-    """
-    Generates code from templates based on the provided arguments.
+    """Generate the Python code (data model, payload manager, assert manager and JSON schema) of a BAW application.
 
-    Parameters:
-    argv (list): A list of command line arguments.
+    Options: -e/--environment environment file, -o/--output output file or directory, -a/--autoname generate the file names automatically, -f/--force overwrite existing files. Without output the code is printed to stdout. If the output is a directory or does not exist the names are generated automatically, if it is an existing file they are not. Existing files are not overwritten unless -f is given (an error is printed and the process terminates). If the arguments are not valid, or argv is None, a usage message is printed.
 
+    Args:
+        argv (list): The command line arguments (without the script name), or None.
     Returns:
-    None
+        None
+    Raises:
+        SystemExit: if the output combination is wrong or the output files already exist and -f is not used.
+        TypeError: if the environment file (-e) is not given or a required value is None.
+        OSError: if the environment file, a template or an output file cannot be opened, read or written.
+        requests.exceptions.RequestException: on network errors (including ConnectionError and Timeout) while reading the application model.
+        ValueError: if a server response is not valid JSON.
+        KeyError: if a server response lacks the expected keys.
     """
     ok = False
     if argv != None:
@@ -156,6 +213,15 @@ def generateCodeFromTemplates(argv):
         print("Wrong arguments, use -e param to specify environment file")
 
 def main(argv):
+    """Entry point of the script: set the log level to INFO and generate the code from the templates.
+
+    Args:
+        argv (list): The command line arguments (without the script name), see generateCodeFromTemplates().
+    Returns:
+        None
+    Raises:
+        BaseException: any exception raised by generateCodeFromTemplates(), for example SystemExit, OSError, TypeError, KeyError, ValueError or requests.exceptions.RequestException.
+    """
     logger = logging.getLogger('root')
     logger.setLevel(logging.INFO)    
     generateCodeFromTemplates(argv)

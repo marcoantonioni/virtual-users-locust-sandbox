@@ -22,9 +22,32 @@ from datetime import datetime
 _FINAL_STATES = ("Completed", "Terminated", "Failed")
 
 class TestScenarioManager:
+    """Track the process instances of a unit test scenario and decide when the scenario is over.
+
+    The last created instance is also available as the singleton TestScenarioManager.tsMgr.
+
+    Attributes:
+        tsMgr (TestScenarioManager): Class level reference to the last created manager, None before the first instance.
+        bpmEnvironment (bawEnv.BpmEnvironment): Environment of the load test.
+        listOfPids (list[str]): Ids of the process instances created by the scenario.
+        startedAt (datetime.datetime): Time when the manager was created.
+        endedAt (datetime.datetime): Time when the scenario ended, None while running.
+        startedAtISO (str): startedAt formatted as ISO 8601.
+        endedAtISO (str): endedAt formatted as ISO 8601, None while running.
+        timeLimitExceeded (bool): True if the scenario was ended for exceeding the maximum duration.
+    """
     tsMgr = None
 
     def __init__(self, bawEnv : bawEnv.BpmEnvironment):
+        """Create the manager, register it as the singleton instance and record the start time.
+
+        Args:
+            bawEnv (bawEnv.BpmEnvironment): Environment of the load test.
+        Returns:
+            None
+        Raises:
+            None. (only assigns attributes and reads the current time)
+        """
         TestScenarioManager.tsMgr = self
         self.bpmEnvironment = bawEnv
         self.listOfPids = []
@@ -36,12 +59,41 @@ class TestScenarioManager:
 
     @staticmethod
     def getInstance():
+        """Return the singleton instance of the manager.
+
+        Args:
+            None
+        Returns:
+            TestScenarioManager: The last created manager, or None if none was created yet.
+        Raises:
+            None. (plain class attribute access)
+        """
         return TestScenarioManager.tsMgr
 
     def addInstance(self, processInstanceInfo: BpmProcessInstance):
+        """Register a process instance created by the scenario.
+
+        Args:
+            processInstanceInfo (BpmProcessInstance): Process instance whose id (piid) is stored.
+        Returns:
+            None
+        Raises:
+            AttributeError: if processInstanceInfo is None or has no getPiid() method.
+        """
         self.listOfPids.append(processInstanceInfo.getPiid())
 
     def pollInstances(self, bpmProcessInstanceManager : BpmProcessInstanceManager):
+        """Check whether the unit test scenario is over.
+
+        The scenario is over if the maximum number of process instances is not configured, if the maximum duration (minutes) has been exceeded, or if at least that number of instances is in a final state (Completed, Terminated, Failed). Instances states are read from the server. Exceptions raised while polling the instances are handled and logged; the scenario is then not terminated, except when the configured number of instances is not a valid integer (then True is returned).
+
+        Args:
+            bpmProcessInstanceManager (BpmProcessInstanceManager): Manager used to read the state of each process instance.
+        Returns:
+            bool: True if the unit test scenario must be terminated, False if it must continue.
+        Raises:
+            ValueError: if the configured maximum duration (BAW_UNIT_TEST_MAX_DURATION) is not an integer.
+        """
         terminateUnitTest = True
         strNumProcesses = self.bpmEnvironment.getValue(bawEnv.BpmEnvironment.keyBAW_PROCESS_INSTANCES_MAX)
         if strNumProcesses != None:      

@@ -19,30 +19,107 @@ import bawsys.bawSystem as bawSys
 
 #--------------------------------------------
 class UserCredentials:
+    """Credentials of a single virtual user.
+
+    Attributes:
+        name (str): User name.
+        password (str): User password.
+        email (str): User email address, an empty string if not defined.
+    """
     def __init__(self, name, password, email):
+        """Store the credentials of a user.
+
+        Args:
+            name (str): User name.
+            password (str): User password.
+            email (str): User email address.
+        Returns:
+            None
+        Raises:
+            None. (only assigns attributes)
+        """
         self.name = name
         self.password = password
         self.email = email
 
     def getName(self):
+        """Return the user name.
+
+        Args:
+            None
+        Returns:
+            str: The user name.
+        Raises:
+            None. (plain attribute access)
+        """
         return self.name
 
     def getPassword(self):
+        """Return the user password.
+
+        Args:
+            None
+        Returns:
+            str: The user password.
+        Raises:
+            None. (plain attribute access)
+        """
         return self.password
     
     def getEmail(self):
+        """Return the user email address.
+
+        Args:
+            None
+        Returns:
+            str: The user email address, an empty string if not defined.
+        Raises:
+            None. (plain attribute access)
+        """
         return self.email
     
     pass
 
 #--------------------------------------------
 class CredentialsManager:
+    """Load the virtual users credentials from a CSV file and hand them out one at a time.
+
+    Attributes:
+        userStrategyTwins (bool): True if the users strategy is TWINS (a user is given back to the pool after being served), False otherwise.
+        user_credentials (collections.deque): Available UserCredentials instances; users are served from the right end.
+        userStrategy (str): Configured users strategy (set by setupCredentials(); None if not configured).
+    """
 
     def __init__(self):
+        """Create the manager with an empty credentials pool.
+
+        Args:
+            None
+        Returns:
+            None
+        Raises:
+            None. (only initializes attributes)
+        """
         self.userStrategyTwins = False        
         self.user_credentials = deque()
 
     def setupCredentials(self, fullPathName, bpmEnvironment : bpmEnv.BpmEnvironment ):
+        """Load the user credentials from a CSV file into the pool.
+
+        The CSV file must have the columns NAME, PASSWORD and EMAIL (the last one is optional); NAME can be a single user or a range such as 'user1..user10'. Rows without name, with a name starting with '#' are skipped, rows without password are skipped and logged as error. The loading order is changed according to the user order mode of the environment (FIFO, LIFO reversed, RANDOM shuffled). Passwords are never logged.
+
+        Args:
+            fullPathName (str): Full path name of the credentials CSV file.
+            bpmEnvironment (bawEnv.BpmEnvironment): Environment providing the users strategy and the users order mode.
+        Returns:
+            None
+        Raises:
+            OSError: if the CSV file cannot be opened (e.g. FileNotFoundError, PermissionError).
+            UnicodeDecodeError: if the file content cannot be decoded.
+            csv.Error: if the CSV content is malformed.
+            AttributeError: if a CSV cell contains a non-string value (e.g. a row with too many fields).
+            SystemExit: if a user range definition in the NAME column is not valid (see bawSystem.expandUserNames()).
+        """
         temp_user_credentials = []        
         
         logging.debug("Loading credentials from: %s", fullPathName)
@@ -83,6 +160,17 @@ class CredentialsManager:
         
 
     def getNextUserCredentials(self):
+        """Get the next available user credentials from the pool.
+
+        The credentials are removed from the pool; with the TWINS strategy they are put back at the other end of the pool, so that they are reused after all the other users.
+
+        Args:
+            None
+        Returns:
+            UserCredentials: The next user credentials, or None if the pool is empty (a debug message is logged).
+        Raises:
+            None. (an empty pool is handled by returning None)
+        """
         userCreds = None
         if len(self.user_credentials) > 0:
             userCreds = self.user_credentials.pop()

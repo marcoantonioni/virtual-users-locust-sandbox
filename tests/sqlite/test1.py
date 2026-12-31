@@ -21,6 +21,17 @@ DELETE_PROCESS_INSTANCES = """
     """
 
 def createDbAndSchema(dbName):
+    """Create the SQLite database and the BAW_PROCESS_INSTANCES table, or empty the table if the database already exists.
+
+    Progress messages are printed on the console.
+
+    Args:
+        dbName (str): The path of the SQLite database file.
+    Returns:
+        None
+    Raises:
+        sqlite3.Error: If the database cannot be opened, or the table cannot be created or emptied.
+    """
     isNew = not os.path.exists(dbName)
     conn = sqlite3.connect(dbName)
     cursor = conn.cursor()
@@ -36,6 +47,21 @@ def createDbAndSchema(dbName):
     conn.close()
 
 def addRecord(dbName, pid, name, jsObj):
+    """Insert a process instance record into the BAW_PROCESS_INSTANCES table.
+
+    Progress messages are printed on the console.
+
+    Args:
+        dbName (str): The path of the SQLite database file.
+        pid (str): The process instance id (primary key, must be unique).
+        name (str): The name of the process instance.
+        jsObj (dict | str): The JSON data of the instance; a dict is serialized with json.dumps, any other value is stored as is.
+    Returns:
+        None
+    Raises:
+        sqlite3.Error: If the database cannot be opened or the insert fails (e.g. sqlite3.IntegrityError for a duplicate pid).
+        TypeError: If jsObj is a dict that is not JSON serializable.
+    """
     data = jsObj
     if type(data) == dict:
         data = json.dumps(jsObj)
@@ -51,6 +77,17 @@ def addRecord(dbName, pid, name, jsObj):
     conn.close()
 
 def queryAll(dbName):
+    """Print all the records of the BAW_PROCESS_INSTANCES table.
+
+    For each row the PID, the NAME and the "name" and "age" fields extracted from the JSON data are printed on the console.
+
+    Args:
+        dbName (str): The path of the SQLite database file.
+    Returns:
+        None
+    Raises:
+        sqlite3.Error: If the database cannot be opened or the query fails (e.g. the table does not exist).
+    """
     conn = sqlite3.connect(dbName)
     cursor = conn.cursor()
     cursor.execute(SELECT_PROCESS_INSTANCE)

@@ -23,17 +23,20 @@ requests.packages.urllib3.disable_warnings()
 
 # IAM address (cp-console)
 def _accessToken(baseHost, userName, userPassword):
-    """
-    Retrieve an access token from the IBM Cloud Pak for Integration authentication service.
+    """Retrieve an access token from the IAM identity provider (cp-console) of IBM Cloud Pak.
+
+    Sends a POST request with the password grant (TLS verification disabled, timeout bawUtils.HTTP_TIMEOUT). A non successful status code, a response that is not valid JSON or without the 'access_token' key is handled and logged as error.
 
     Args:
-        baseHost (str): The base host URL for the authentication service.
-        userName (str): The username for the authentication service.
-        userPassword (str): The password for the authentication service.
-
+        baseHost (str): The base URL of the IAM service, without trailing slash.
+        userName (str): The user name used to authenticate.
+        userPassword (str): The password of the user.
     Returns:
-        str: The access token retrieved from the authentication service.
-    """    
+        str: The access token, or None if the token could not be retrieved.
+    Raises:
+        requests.exceptions.RequestException: on network errors (including ConnectionError, Timeout and invalid URL) of the POST request.
+        TypeError: if baseHost is not a string (for example None).
+    """
     access_token : str = None
     # form data is url-encoded by requests, safe for passwords with special characters
     params = {"grant_type": "password", "username": userName, "password": userPassword, "scope": "openid"}
@@ -54,17 +57,20 @@ def _accessToken(baseHost, userName, userPassword):
 
 # CP4BA address (cpd-cp4ba)
 def _cp4baToken(baseHost, userName, iamToken):
-    """
-    Retrieve the CP4BA token from the CP4BA server.
+    """Retrieve the CP4BA (Zen) token from the CP4BA server (cpd-cp4ba) using the IAM token.
+
+    Sends a GET request to validate the authentication (TLS verification disabled, timeout bawUtils.HTTP_TIMEOUT). A non successful status code, a response that is not valid JSON or without the 'accessToken' key is handled and logged as error.
 
     Args:
-        baseHost (str): The base URL of the CP4BA server.
-        userName (str): The username for authentication.
-        iamToken (str): The IAM token for authentication.
-
+        baseHost (str): The base URL of the CP4BA server, without trailing slash.
+        userName (str): The user name used to authenticate.
+        iamToken (str): The IAM access token obtained from the IAM service.
     Returns:
-        str: The CP4BA token if successful, None otherwise.
-    """    
+        str: The CP4BA access token, or None if it could not be retrieved.
+    Raises:
+        requests.exceptions.RequestException: on network errors (including ConnectionError, Timeout and invalid URL) of the GET request.
+        TypeError: if baseHost is not a string (for example None).
+    """
     cp4ba_token : str = None
     my_headers = {'username': userName, 'iam-token': iamToken }    
     response = requests.get(url=baseHost+"/v1/preauth/validateAuth", headers=my_headers, verify=False, timeout=bawUtils.HTTP_TIMEOUT)
@@ -82,17 +88,21 @@ def _cp4baToken(baseHost, userName, iamToken):
     return cp4ba_token
 
 def _userOnboard(bpmEnvironment : bpmEnv.BpmEnvironment, users, domainName):
-    """
-    Onboards a list of users in a given domain.
+    """Onboard a list of users in the given domain through the Zen user management bulk API.
+
+    It gets the IAM token and the CP4BA token with the IAM user of the environment, then sends the users with a bulk POST request and logs the outcome for each user. Users without name, email or domain are logged as error and skipped. If a token cannot be obtained nothing is sent. Errors decoding the response are handled and logged.
 
     Args:
-        bpmEnvironment (bpmEnv.BpmEnvironment): The BPM environment object.
-        users (list[creds.UserCredentials]): A list of user credentials.
-        domainName (str): The name of the domain to onboard the users in.
-
+        bpmEnvironment (bawsys.bawEnvironment.BpmEnvironment): The BAW environment with the host URLs and the IAM user credentials.
+        users (list[bawsys.bawCredentialsManager.UserCredentials]): The credentials of the users to onboard.
+        domainName (str): The name of the realm (domain) to onboard the users in.
     Returns:
         None
-    """        
+    Raises:
+        requests.exceptions.RequestException: on network errors (including ConnectionError and Timeout) of the HTTP requests.
+        TypeError: if users is None or not iterable.
+        AttributeError: if an item of users has no getName() or getEmail() method.
+    """
     access_token : str = None
 
     hostUrl : str = bawUtils.removeSlash(bpmEnvironment.getValue(bpmEnv.BpmEnvironment.keyBAW_BASE_HOST), False)
@@ -149,15 +159,22 @@ def _userOnboard(bpmEnvironment : bpmEnv.BpmEnvironment, users, domainName):
                 logging.error("_userOnboard error, status code: %d, messge: %s", response.status_code, response.text)
 
 def main(argv):
-    """
-    Main function for IBM watsonx Code Assistant.
+    """Entry point of the script: onboard the users of a file in the IAM domain.
 
-    Parameters:
-    argv (list): List of command line arguments.
+    Options: -e/--environment environment file, -f/--file users file, -d/--domain domain name. If the command line arguments are not valid nothing is done.
 
+    Args:
+        argv (list): The command line arguments (without the script name).
     Returns:
-    None
-    """    
+        None
+    Raises:
+        TypeError: if argv is None, or the environment file (-e) or the users file (-f) is not given.
+        OSError: if the environment file or the users file cannot be opened or read.
+        UnicodeDecodeError: if the users file cannot be decoded.
+        csv.Error: if the users file is not a valid CSV file.
+        SystemExit: if a user range definition in the users file is not valid.
+        requests.exceptions.RequestException: on network errors (including ConnectionError and Timeout).
+    """
     logger = logging.getLogger('root')
     logger.setLevel(logging.INFO)    
 

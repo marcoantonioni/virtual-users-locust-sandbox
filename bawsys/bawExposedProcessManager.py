@@ -19,8 +19,30 @@ import bawsys.bawUtils as bawUtils
 requests.packages.urllib3.disable_warnings() 
 
 class BpmExposedProcessManager:
+    """Loads and keeps the exposed (startable) processes of the configured process application.
+
+    Attributes:
+        exposedProcesses (dict): Map of the process key (str) to its bawSys.BpmExposedProcessInfo.
+        exposedForUserCache (set): (user name, process key) tuples already verified as startable by the user.
+        appName (str): Process application name, None until the exposed processes are loaded.
+        appAcronym (str): Process application acronym, None until loaded.
+        appId (str): Process application id, None until loaded.
+        bpdId (str): Business process definition id, None if not set.
+        snapshotName (str): Snapshot name (empty string for the tip), None until loaded.
+        tip (bool): True if the tip of the application is used.
+        appProcessNames (list): Names (str) of the configured processes, None until loaded.
+    """
 
     def __init__(self):
+        """Create an empty manager.
+
+        Args:
+            None
+        Returns:
+            None
+        Raises:
+            None. (only attributes are initialized)
+        """
         self.exposedProcesses = dict()
         # (userName, process key) of the processes already verified as startable by the user
         self.exposedForUserCache = set()
@@ -33,42 +55,160 @@ class BpmExposedProcessManager:
         self.appProcessNames = None
       
     def addProcessInfos(self, key: str, processInfo: bpmSys.BpmExposedProcessInfo):
+        """Add (or replace) the information of an exposed process.
+
+        Args:
+            key (str): Key identifying the process.
+            processInfo (bawSys.BpmExposedProcessInfo): Information about the exposed process.
+        Returns:
+            None
+        Raises:
+            None. (dictionary assignment)
+        """
         self.exposedProcesses[key] = processInfo  
 
     def hasExposedProcesses(self):
+        """Check whether at least one exposed process is available.
+
+        Args:
+            None
+        Returns:
+            bool: True if at least one exposed process is stored, False otherwise.
+        Raises:
+            None. (only the dictionary size is read)
+        """
         return len(self.exposedProcesses) > 0
 
     def removeProcessInfos(self, key: str):
+        """Remove the information of an exposed process.
+
+        Args:
+            key (str): Key identifying the process.
+        Returns:
+            None
+        Raises:
+            KeyError: if the key is not present.
+        """
         self.exposedProcesses.pop(key)
 
     def getProcessInfos(self, key: str):
+        """Return the information of an exposed process.
+
+        Args:
+            key (str): Key identifying the process.
+        Returns:
+            bawSys.BpmExposedProcessInfo: The process information, or None if the key is not present.
+        Raises:
+            None. (a missing key returns None)
+        """
         return self.exposedProcesses.get(key)
 
     def getKeys(self):
+        """Return the keys of the stored exposed processes.
+
+        Args:
+            None
+        Returns:
+            list: List of the process keys (str).
+        Raises:
+            None. (a copy of the keys is returned)
+        """
         return list(self.exposedProcesses)
     
     def getAppName(self):
+        """Return the process application name.
+
+        Args:
+            None
+        Returns:
+            str: The process application name, None if not set.
+        Raises:
+            None. (plain attribute access)
+        """
         return self.appName
     
     def getAppAcronym(self):
+        """Return the process application acronym.
+
+        Args:
+            None
+        Returns:
+            str: The process application acronym, None if not set.
+        Raises:
+            None. (plain attribute access)
+        """
         return self.appAcronym
     
     def getAppId(self):
+        """Return the process application id.
+
+        Args:
+            None
+        Returns:
+            str: The process application id, None if not set.
+        Raises:
+            None. (plain attribute access)
+        """
         return self.appId
 
     def getBpdId(self):
+        """Return the business process definition id.
+
+        Args:
+            None
+        Returns:
+            str: The business process definition id, None if not set.
+        Raises:
+            None. (plain attribute access)
+        """
         return self.bpdId
 
     def getSnapshotName(self):
+        """Return the snapshot name.
+
+        Args:
+            None
+        Returns:
+            str: The snapshot name, None if not set.
+        Raises:
+            None. (plain attribute access)
+        """
         return self.snapshotName
         
     def isTip(self):
+        """Tell whether the tip of the process application is used.
+
+        Args:
+            None
+        Returns:
+            bool: True if the tip is used, False otherwise.
+        Raises:
+            None. (plain attribute access)
+        """
         return self.tip
     
     def getAppProcessNames(self):
+        """Return the names of the configured processes.
+
+        Args:
+            None
+        Returns:
+            list: Names (str) of the processes from BAW_PROCESS_NAMES, None if the exposed processes were not loaded.
+        Raises:
+            None. (plain attribute access)
+        """
         return self.appProcessNames
     
     def nextRandomProcessInfos(self):
+        """Pick a random exposed process.
+
+        Args:
+            None
+        Returns:
+            bawSys.BpmExposedProcessInfo: A randomly chosen process information, or None if there are no exposed processes.
+        Raises:
+            None. (an empty set of processes is handled by returning None)
+        """
         processInfo = None
         processInfoKeys = self.getKeys()
         totalKeys = len(processInfoKeys)
@@ -79,6 +219,23 @@ class BpmExposedProcessManager:
         return processInfo 
 
     def LoadProcessInstancesInfos(self, bpmEnvironment : bpmEnv.BpmEnvironment, environment):
+        """Log in with the power user and load the exposed processes of the configured application.
+
+        The processes matching the application name, acronym, snapshot (or tip) and BAW_PROCESS_NAMES are stored in the manager. Configuration errors, an unsuccessful response or a failed login are logged; in those cases, and when no process is found, the Locust runner is asked to quit if an environment is given. An invalid response of a request with status >= 300 is only logged.
+
+        Args:
+            bpmEnvironment (bawEnv.BpmEnvironment): Environment providing the server URLs, the power user and the application settings.
+            environment (locust.env.Environment): Locust environment whose runner is quit on fatal errors, may be None.
+        Returns:
+            str: The login token (Zen bearer token, or the cookies of the traditional login as requests.cookies.RequestsCookieJar), or None if the login failed.
+        Raises:
+            requests.exceptions.RequestException: on network errors (including ConnectionError and Timeout) during the login or the exposed processes request.
+            ValueError: if a login response or a 200 response body is not valid JSON.
+            KeyError: if a login response or a 200 response lacks the expected keys.
+            AttributeError: if the power user credentials are not configured (traditional mode) or the environment has no runner.
+            UnicodeEncodeError: if the credentials cannot be encoded as latin1 (traditional mode).
+            TypeError: if the list of exposed items is None or a process key cannot be built from missing values.
+        """
         hostUrl = bawUtils.removeSlash(bpmEnvironment.getValue(bpmEnv.BpmEnvironment.keyBAW_BASE_HOST), False)
         token = None
 
@@ -205,6 +362,23 @@ class BpmExposedProcessManager:
         return token
     
     def loadExposedItemsForUser(self, bpmEnvironment : bpmEnv.BpmEnvironment, processInfo: bpmSys.BpmExposedProcessInfo, user):
+        """Check whether the process is exposed (startable) for a user.
+
+        The exposed items are downloaded only once for each user and process, the positive result is cached. The status code and text of an unsuccessful response are printed on the standard output.
+
+        Args:
+            bpmEnvironment (bawEnv.BpmEnvironment): Environment providing the server URLs.
+            processInfo (bawSys.BpmExposedProcessInfo): Process to look for.
+            user (locust.User): Virtual user, providing 'userCreds' (with getName()), 'cookieTraditional' and 'authorizationBearerToken'.
+        Returns:
+            bool: True if the process is exposed for the user, False otherwise (including an unsuccessful response).
+        Raises:
+            requests.exceptions.RequestException: on network errors (including ConnectionError and Timeout) of the request.
+            ValueError: if a 200 response body is not valid JSON.
+            KeyError: if a 200 response lacks the expected keys.
+            AttributeError: if the user does not provide the expected attributes.
+            TypeError: if the user is not logged in (missing bearer token) or the process key cannot be built.
+        """
         # the exposed items are downloaded only once for each user and process
         cacheKey = (user.userCreds.getName(), processInfo.getKey())
         if cacheKey in self.exposedForUserCache:

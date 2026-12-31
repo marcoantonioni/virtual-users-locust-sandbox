@@ -17,7 +17,7 @@ from bawsys import bawLdiffConfiguration as bawLdif
 
 class LdifUser:
     """
-    A class to represent an LDIF user record.
+    Represents an LDIF user record (a posixAccount/inetOrgPerson entry).
 
     Attributes:
         userName (str): The username and Surname of the user.
@@ -30,8 +30,24 @@ class LdifUser:
     Methods:
         getUserName(): Returns the username of the user.
         formatLdifRecord(): Returns the LDIF record for the user.
-    """    
+    """
     def __init__(self, userName: str, password: str, domainName: str, domainNameSuffix: str, uidNumber: int, gidNumber: int):
+        """Initialize an LDIF user record.
+
+        Only stores the given values in the instance attributes; no validation is done.
+
+        Args:
+            userName (str): The username (also used as cn, sn and uid).
+            password (str): The password written in the userpassword attribute.
+            domainName (str): The domain name (first dc component).
+            domainNameSuffix (str): The domain name suffix (second dc component).
+            uidNumber (int): The POSIX user ID number.
+            gidNumber (int): The POSIX group ID number.
+        Returns:
+            None
+        Raises:
+            None. (the values are only stored, nothing can fail)
+        """
         self.userName: str = userName
         self.password: str = password
         self.domainName = domainName
@@ -41,9 +57,29 @@ class LdifUser:
         pass
 
     def getUserName(self):
+        """Return the username of the user.
+
+        Args:
+            None
+        Returns:
+            str: The username stored in the userName attribute.
+        Raises:
+            None. (simple attribute access)
+        """
         return self.userName
     
     def formatLdifRecord(self):
+        """Format the user as an LDIF record.
+
+        The record has no trailing blank line; the caller is responsible for the separator.
+
+        Args:
+            None
+        Returns:
+            str: The multi-line LDIF text (dn, uid, cn, sn, userpassword, objectClass, uidNumber, gidNumber, homeDirectory and mail attributes), each line ending with a newline.
+        Raises:
+            TypeError: If userName, password, domainName or domainNameSuffix is not a str (string concatenation).
+        """
         record = "dn: uid="+self.userName+",dc="+self.domainName+",dc="+self.domainNameSuffix+"\n"
         record += "uid: "+self.userName+"\n"
         record += "cn: "+self.userName+"\n"
@@ -63,7 +99,7 @@ class LdifUser:
     
 class LdifGroup:
     """
-    LdifGroup class to represent a group in an LDAP directory.
+    Represents a group (groupOfNames) in an LDAP directory.
 
     Attributes:
         groupName (str): The name of the group.
@@ -76,6 +112,20 @@ class LdifGroup:
         formatLdifRecord(): Returns a formatted LDIF record for the group.
     """    
     def __init__(self, groupName: str, domainName: str, domainNameSuffix: str, users: LdifUser):
+        """Initialize an LDIF group record.
+
+        Only stores the given values in the instance attributes; no validation is done.
+
+        Args:
+            groupName (str): The name of the group (cn).
+            domainName (str): The domain name (first dc component).
+            domainNameSuffix (str): The domain name suffix (second dc component).
+            users (list[LdifUser]): The users that are members of the group.
+        Returns:
+            None
+        Raises:
+            None. (the values are only stored, nothing can fail)
+        """
         self.groupName: str = groupName
         self.domainName = domainName
         self.domainNameSuffix = domainNameSuffix
@@ -83,9 +133,30 @@ class LdifGroup:
         pass
 
     def getGroupName(self):
+        """Return the name of the group.
+
+        Args:
+            None
+        Returns:
+            str: The group name stored in the groupName attribute.
+        Raises:
+            None. (simple attribute access)
+        """
         return self.groupName
 
     def formatLdifRecord(self):
+        """Format the group as an LDIF record.
+
+        Each member user is written as a "member: uid=<user>,dc=<domain>,dc=<suffix>" line.
+
+        Args:
+            None
+        Returns:
+            str: The multi-line LDIF text of the group, each line ending with a newline.
+        Raises:
+            TypeError: If groupName, domainName or domainNameSuffix is not a str, or if users is not iterable (None).
+            AttributeError: If an element of users has no getUserName() method.
+        """
         baseDomain = "dc="+self.domainName+",dc="+self.domainNameSuffix
         record = "dn: cn="+self.groupName+","+baseDomain+"\n"
         record += "objectClass: groupOfNames\n"
@@ -98,7 +169,7 @@ class LdifGroup:
 
 class UserRangeForGroup:
     """
-    A class to represent a user range for a specific group.
+    Represents a user range for a specific group.
 
     Attributes:
         groupName (str): The name of the group.
@@ -109,6 +180,19 @@ class UserRangeForGroup:
         __init__(groupName: str, lowRange: int, highRange: int): Initializes the UserRangeForGroup object with the given parameters.
     """    
     def __init__(self, groupName: str, lowRange: int, highRange: int):
+        """Initialize a user range for a group.
+
+        Only stores the given values in the instance attributes; no validation is done.
+
+        Args:
+            groupName (str): The name of the group.
+            lowRange (int): The lower bound of the user range.
+            highRange (int): The upper bound of the user range.
+        Returns:
+            None
+        Raises:
+            None. (the values are only stored, nothing can fail)
+        """
         self.groupName = groupName
         self.lowRange = lowRange
         self.highRange = highRange
@@ -138,6 +222,20 @@ class LdifGenerator:
         generateUserCredentials(_fullOutputPath: str) -> None: Generates user credentials and writes them to a file or prints them to the console.
     """    
     def __init__(self, domainName: str, domainNameSuffix: str, userPrefix: str, userPassword: str):
+        """Initialize the generator with empty user and group collections.
+
+        The gidNumber is set to 5555 and the uidNumber base to 12340000.
+
+        Args:
+            domainName (str): The domain name (first dc component).
+            domainNameSuffix (str): The domain name suffix (second dc component).
+            userPrefix (str): The prefix of the generated user names (the user index is appended).
+            userPassword (str): The password assigned to every generated user.
+        Returns:
+            None
+        Raises:
+            None. (the values are only stored, nothing can fail)
+        """
         self.domainName: str  = domainName
         self.domainNameSuffix = domainNameSuffix
         self.allUsers: LdifUser = []
@@ -150,21 +248,72 @@ class LdifGenerator:
         self.uidNumber = 12340000
 
     def createUsers(self, totUsers: int):
+        """Create the users and append them to allUsers.
+
+        Users are named userPrefix + index, with index from 1 to totUsers, and get uidNumber base + index.
+
+        Args:
+            totUsers (int): The total number of users to create; values lower than 1 create no user.
+        Returns:
+            None
+        Raises:
+            TypeError: If totUsers is not an int, or userPrefix is not a str.
+        """
         for userIdx in range(1, totUsers + 1):
             self.allUsers.append(LdifUser(self.userPrefix+str(userIdx), self.userPassword, self.domainName, self.domainNameSuffix, self.uidNumber+userIdx, self.gidNumber))
 
     def rangeOfUsers(self, offset: int, totUsers: int):
+        """Return a slice of the created users.
+
+        Negative offset and totUsers are treated as 0; the slice is clipped to the available users.
+
+        Args:
+            offset (int): The index of the first user of the range (0-based).
+            totUsers (int): The number of users in the range.
+        Returns:
+            list[LdifUser]: The users in the requested range (possibly empty).
+        Raises:
+            TypeError: If offset or totUsers is not a number.
+        """
         offset = max(offset, 0)
         # slicing clips to the available users
         return self.allUsers[offset:offset + max(totUsers, 0)]
 
     def createGroup(self, groupName: str, offset: int, totUsers: int):
+        """Create a group with a range of users and register it.
+
+        The group is appended to allGroups and stored in allGroupsByName (replacing any group with the same name).
+
+        Args:
+            groupName (str): The name of the group.
+            offset (int): The index of the first user of the group (0-based).
+            totUsers (int): The number of users in the group.
+        Returns:
+            None
+        Raises:
+            TypeError: If offset or totUsers is not a number.
+        """
         users = self.rangeOfUsers(offset, totUsers)
         group: LdifGroup = LdifGroup(groupName, self.domainName, self.domainNameSuffix, users)
         self.allGroups.append(group)
         self.allGroupsByName[groupName] = group
 
     def buildGroupInfo(self, ldifDomain: str, ldifGroupsInfo : str, ldifAllUsersGroupPrefix: str):
+        """Create the all-users group and the groups described by the groups definition string.
+
+        The definition has the format "[GroupName:userOffset:totNextUsers] | [GroupName:userOffset:totNextUsers]"; blanks are ignored. Offset and total that are not integers are handled as 0. A segment with more than one bracket pair prints an error message but is still processed. A duplicate group name prints an error and terminates the process.
+
+        Args:
+            ldifDomain (str): The domain name, appended to the all-users group name.
+            ldifGroupsInfo (str): The groups definition string.
+            ldifAllUsersGroupPrefix (str): The prefix of the group containing all users.
+        Returns:
+            None
+        Raises:
+            SystemExit: If a group name is duplicated.
+            AttributeError: If ldifGroupsInfo is None (or not a str).
+            TypeError: If ldifAllUsersGroupPrefix or ldifDomain is not a str.
+        """
         self.createGroup(ldifAllUsersGroupPrefix+"-"+ldifDomain, 0, len(self.allUsers))
 
         ldifGroupsInfo = ldifGroupsInfo.strip()
@@ -197,6 +346,18 @@ class LdifGenerator:
             self.createGroup(groupName, groupUserOffset, groupUserTot)
 
     def generateLdif(self, _fullOutputPath):
+        """Write the LDIF records of all users and groups to a file or to the console.
+
+        The file is written with the "version: 1" header and CRLF line separators. A summary line is always printed.
+
+        Args:
+            _fullOutputPath (str | None): The full path of the output file; if None the records are printed to the console.
+        Returns:
+            None
+        Raises:
+            OSError: If the output file cannot be opened or written (e.g. FileNotFoundError, PermissionError).
+            TypeError: If a record contains non-str values (see formatLdifRecord).
+        """
         if _fullOutputPath != None:
             with open(_fullOutputPath, "w") as f:
                 f.write("version: 1\r\n\r\n")
@@ -212,6 +373,18 @@ class LdifGenerator:
         print("\n\nGenerated "+str(len(self.allUsers))+" users and "+str(len(self.allGroups))+" groups")
 
     def generateUserCredentials(self, _fullOutputPath):
+        """Write the credentials (NAME,PASSWORD,EMAIL CSV) of all users to a file or to the console.
+
+        A summary line is always printed.
+
+        Args:
+            _fullOutputPath (str | None): The full path of the output file; if None the credentials are printed to the console.
+        Returns:
+            None
+        Raises:
+            OSError: If the output file cannot be opened or written (e.g. FileNotFoundError, PermissionError).
+            TypeError: If a user name or password is not a str.
+        """
         if _fullOutputPath != None:
             with open(_fullOutputPath, "w") as f:
                 f.write("NAME,PASSWORD,EMAIL\r\n")
@@ -225,15 +398,21 @@ class LdifGenerator:
         print("\n\nGenerated "+str(len(self.allUsers))+" set of credentials")
 
 def createLdif(argv):
-    """
-    Creates LDIF file with users and groups.
+    """Create the LDIF file and the users credentials file from a configuration file.
 
-    Parameters:
-    argv (list): List of command line arguments.
+    Parses the command line options -c/--config (LDIF configuration file), -l/--ldif (output LDIF file) and -u/--users (output credentials file), loads the configuration, creates users and groups and generates the outputs. Without -l or -u the output is printed to the console. If argv is None or the options cannot be parsed, a usage error message is printed and nothing is generated.
 
+    Args:
+        argv (list[str] | None): The command line arguments (without the program name).
     Returns:
-    None
-    """    
+        None
+    Raises:
+        TypeError: If the -c option is missing (open(None)) or configuration values are not str.
+        OSError: If the configuration file or an output file cannot be opened (e.g. FileNotFoundError).
+        AttributeError: If a required configuration key (e.g. LDIF_USERS_TOTAL, LDIF_GROUPS) is missing (None value).
+        ValueError: If LDIF_USERS_TOTAL is not an integer.
+        SystemExit: If a group name is duplicated in the groups definition.
+    """
     ok = False
     if argv != None:
         ldifCfg : bawLdif.LdifConfiguration = bawLdif.LdifConfiguration()
@@ -266,6 +445,21 @@ def createLdif(argv):
         print("Wrong arguments, use -l 'filename' param to specify ldif configuration file")
 
 def main(argv):
+    """Script entry point: set up logging and generate the LDIF files.
+
+    Sets the 'root' logger level to INFO and calls createLdif.
+
+    Args:
+        argv (list[str]): The command line arguments (without the program name).
+    Returns:
+        None
+    Raises:
+        TypeError: See createLdif (e.g. missing -c option).
+        OSError: See createLdif (configuration or output file not accessible).
+        AttributeError: See createLdif (missing configuration key).
+        ValueError: See createLdif (LDIF_USERS_TOTAL not an integer).
+        SystemExit: See createLdif (duplicate group name).
+    """
     logger = logging.getLogger('root')
     logger.setLevel(logging.INFO)    
     createLdif(argv)
