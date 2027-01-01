@@ -124,7 +124,7 @@ class BpmProcessBulkOpsManager:
 
         urlStartInstance = hostUrl+uriBaseRest+"/process/bulkWithFilters?"+queryParts
 
-        response = requests.put(url=urlStartInstance, headers=self._headers, verify=False, timeout=bawUtils.HTTP_TIMEOUT)
+        response = requests.put(url=urlStartInstance, headers=self._headers, verify=False, timeout=(5, bawUtils.LONG_HTTP_TIMEOUT))
         if response.status_code == 200:
             jsObj = response.json()
             if jsObj["status"] == "200":

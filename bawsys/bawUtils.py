@@ -16,8 +16,10 @@ import time, random, json, sys, os, importlib.util
 from base64 import b64encode
 from datetime import datetime
 
-# timeout (seconds) applied to every outgoing 'requests' call
+# timeout (seconds) applied to every non-bulk outgoing 'requests' call
 HTTP_TIMEOUT = 60
+# long timeout (seconds) applied to every bulk outgoing 'requests' call
+LONG_HTTP_TIMEOUT = 600
 
 def _getDateTimeISO8601(dateTime = None):
     """Format a datetime as an ISO 8601 timestamp string.
